@@ -5,5 +5,6 @@
   "author": {
     "name": "0x12net"
   },
-  "repository": "https://github.com/0x12net/foragents"
+  "repository": "https://github.com/0x12net/foragents",
+  "license": "GPL-3.0"
 }
