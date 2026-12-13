@@ -1,0 +1,17 @@
+# pin 1 top-right, as in the LinkMems LMA3729T datasheet top view
+Test_LGA-4_3.76x2.95mm:
+  description: "Test LGA-4"
+  datasheet: "https://example.com/ds.pdf"
+  tags: "test"
+  smd_tht: smd
+  pad_shape: circle          # fp.py extra
+  model_rotate: [0, 0, 90]   # fp.py extra
+  courtyard: 0.25
+  at: [-1.475, 1.88]
+  size: [2.95, 3.76]
+  pins: [
+    ["smd", "1",  0.85,  1.23, 0.8, 0],
+    ["smd", "2",  0.85, -1.23, 0.8, 0],
+    ["smd", "3", -0.85, -1.23, 0.8, 0],
+    ["smd", "4", -0.85,  1.23, 0.8, 0]
+  ]

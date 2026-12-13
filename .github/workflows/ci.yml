@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Plugin, shared files, unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Python syntax
+        run: python -m compileall -q skills shared tools tests hooks
+      - name: Shared copies match shared/
+        run: python tools/sync_shared.py --check
+      - name: Unit tests (offline; generator tests skip without kicad-library-tools)
+        working-directory: tests
+        run: python -m unittest -v
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Plugin manifest
+        run: npx -y @anthropic-ai/claude-code plugin validate .
+
+  generators:
+    name: Official generators (kicad-library-tools)
+    runs-on: ubuntu-latest
+    env:
+      FORAGENTS_REQUIRE_KLT: "1"  # a missing setup fails the tests instead of skipping them
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Cache kicad-library-tools and venv
+        uses: actions/cache@v4
+        with:
+          path: .local  # default data dir of a checkout
+          key: klt-${{ hashFiles('shared/klt.py') }}
+      - name: Set up kicad-library-tools (pinned commit, ~30 MB)
+        run: python skills/kicad-symbol-create/scripts/klt.py setup --yes
+      - name: Generator tests
+        working-directory: tests
+        run: python -m unittest -v test_generators test_sym

@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Local databases and script caches (jlcparts.py: $JLCPARTS_DIR)
+*.sqlite
+*.sqlite3
+*.tmp
+.cache/
+
+# Secrets never enter the repository (see AGENTS.md, Security)
+.env
+.env.*
+
+# Personal Claude Code settings
+CLAUDE.local.md
+.claude/settings.local.json
+
+# Editors and OS
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+
+# Temporary downloads: datasheets, databases (see AGENTS.md)
+.local/

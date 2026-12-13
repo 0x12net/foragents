@@ -1,0 +1,101 @@
+---
+name: kicad-cli
+description: Check and export KiCad projects from the command line with kicad-cli (KiCad 10). Use to run ERC or DRC and triage violations ("check the schematic", "run DRC", "why does CI fail on ERC", "is the board in sync with the schematic"), to look at a board or schematic (3D render, SVG/PDF, netlist, board stats), to export BOM, position file, gerbers, drill, STEP, or to build release files locally or explain how to make a release.
+allowed-tools: Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/*)
+---
+
+# kicad-cli
+
+## Terms
+
+- **DRC rules**: board setup + `<project>.kicad_dru`.
+- **Schematic parity**: DRC section comparing board and schematic; only with `--schematic-parity`.
+- **Ignored check**: severity `ignore` in the project; never reported, listed as `ignored_checks`.
+- **Exclusion**: one violation excluded in the GUI; reported only with `--severity-exclusions`/`--severity-all`.
+- **`<data>`**: `$CLAUDE_PLUGIN_DATA`, else the foragents `.local/`.
+
+## Requirements
+
+1. **Read-only.** Change project files only when the user asked for that change. `upgrade` commands, `pcb drc --save-board`, `pcb import` rewrite files that merge badly: `kicad.py cli` refuses them and `-o` to a KiCad design file (exit 2); `--allow-write` only after the user allowed that exact command. To fix a violation, tell the user what to change in the GUI (sheet, reference, position); edit the file as text only on request, then `check` again.
+2. **Outputs outside the project**: `check` writes to `<data>/kicad/<project dir>/`, other exports go to `<data>/kicad/`. `fab.py` writes `<repo>/build/` (not in git), only when the user asks.
+3. **Judge by the report, not the exit code**: ERC/DRC exit 0 with any number of violations unless `--exit-code-violations` (then 5; team CI: `--severity-error`, warnings do not fail). 3: input not loaded.
+4. **Production files only after a clean check**: no ERC/DRC errors, no `unconnected_items`, parity reviewed; otherwise warn first.
+5. **Exclusions and ignored checks are the designer's decisions**: report them, do not change them.
+
+## `scripts/kicad.py`
+
+Finds kicad-cli (`$KICAD_CLI`, `PATH`, macOS/Windows dirs, flatpak `org.kicad.KiCad`); always call kicad-cli through it.
+
+```sh
+python3 ${CLAUDE_SKILL_DIR}/scripts/kicad.py which                     # command + version
+# ERC + DRC with parity, all severities; PATH: dir, .kicad_pro/.kicad_sch/.kicad_pcb (main.* preferred)
+python3 ${CLAUDE_SKILL_DIR}/scripts/kicad.py check hardware [--drc] [--refill-zones]
+# Every item of one type with refs and positions; raw reports only through this (hundreds of KB)
+python3 ${CLAUDE_SKILL_DIR}/scripts/kicad.py summary <data>/kicad/hardware/erc.json --type pin_not_driven
+# Any read-only kicad-cli command; --quiet drops stdout
+python3 ${CLAUDE_SKILL_DIR}/scripts/kicad.py cli pcb export stats --format json -o <out>/stats.json hardware/main.kicad_pcb
+```
+
+`check`: exit `0` no errors, `1` errors or parity not checked, `3` kicad-cli failed; report paths on `--- ` lines.
+
+> [!WARNING]
+> - **Flatpak** sees only `$HOME` and `/media`: `/tmp` files "do not exist" (exit 3); the script refuses them. Flatpak and GUI share one config.
+> - kicad-cli on a missing input creates an empty `<name>.kicad_prl`; with `cli`, check the path first.
+> - DRC checks zone fills **as saved**; `--refill-zones` refills in memory only.
+> - Without `--schematic-parity` the parity section is empty, not passed. `Failed to fetch schematic netlist` still exits 0; `check` reports it as an error.
+> - `lib_symbol_mismatch`/`lib_footprint_mismatch` depend on this machine's libraries; CI differs. Not a design error.
+> - ERC positions are mm on the sheet named in `[...]`.
+
+## Commands (after `kicad.py cli`)
+
+Output is a **directory** for `pcb export gerbers`, `drill`, `svg` (multi-mode), `sch export svg`; a **file** otherwise. Layer names are untranslated (`F.Cu`, `Edge.Cuts`, `In1.Cu`).
+
+| Task | Command |
+|---|---|
+| See the board | `--quiet pcb render --side top -w 1600 -o <out>/top.png main.kicad_pcb`; isometric: `--rotate '-45,0,45' --perspective` |
+| See the schematic | `sch export pdf -o <out>/sch.pdf main.kicad_sch`, read with `pages` (one per sheet; A2/A3: one page at a time). Not SVG: it is text |
+| One layer | `pcb export svg --mode-single -l F.Cu,Edge.Cuts -o <file>.svg main.kicad_pcb` |
+| Connectivity | `sch export netlist -o <file>.net main.kicad_sch` |
+| Board facts | `pcb export stats --format json -o <file>.json` |
+| BOM | Team projects: `sch export bom --preset general --format-preset CSV -o <file>.csv main.kicad_sch` (the template's preset, as CI). Without a preset: `--fields 'Reference,Value,Footprint,${QUANTITY},${DNP}' --group-by Value,Footprint` (default: no grouping) |
+
+Single-quote `${…}` fields. Variables: `-D KEY=VALUE`. Variants: `--variant <name>`, `${VARIANT}` in the output path.
+
+## Production files
+
+**Release**: the user pushes tag `vA.B.C` on `main`; CI builds the files and attaches them to the GitHub release. Order files come only from a release. The agent never tags, releases or pushes; asked to release, explain this.
+
+**Local build** (check before a release, or on request): `scripts/fab.py`, a port of the team CI ([kici](https://github.com/0x12net/kici) `kicadRelease.sh`): same files, names, settings; version = short commit hash.
+
+```sh
+python3 ${CLAUDE_SKILL_DIR}/scripts/fab.py <repo> --all
+# -s sch pdf, -p board pdf, -d step, -g gerber+drill zips, -c placement csv, -a assembly pdf, -b BOM, -i iBOM, -l legend pdf
+python3 ${CLAUDE_SKILL_DIR}/scripts/fab.py <repo> -g -c --commit 1a2b3c4
+```
+
+- Built from `git archive <commit>`: uncommitted changes are **not** included (the script warns).
+- Output `<repo>/build/<repo>_<project dir>_<commit>_*`; full tool output `--verbose`; exit `1` with a `FAILED` list.
+- `-c` downloads the team's JLCPCB correction CSV from the `metadata` repo, as CI does (`--corrections <path>|none`). `_cpl_fix.csv` goes to JLCPCB.
+- `-g`: `<name>.zip` and `<name>_rezonit.zip` (no job file, drill map, `User.Comments`, `User.Drawings`).
+- `-p`, `-a` need ghostscript; `-i` needs `generate_interactive_bom.py` in `PATH`, else skipped. `-d` uses local 3D models: one missing here is missing from the STEP.
+- CI only: risk check, stock check, diff. Output equals kici's except dates, STEP entity numbering, zip member order.
+
+## Workflow: check
+
+1. `which`; not found: tell the user, install nothing.
+2. `check <dir>` (`--refill-zones` if the board has zones not refilled).
+3. Triage, errors first: `unconnected_items` and DRC errors are real defects; parity: board out of date ("Update PCB from Schematic") or field differences; `power_pin_not_driven`: missing `PWR_FLAG` on a supply from a connector or a passive pin. Hundreds of one type in one area: find the single cause (sheet not linked, unfinished part) before listing.
+4. `summary --type` for the types that matter. After fixes, `check` again and compare counts.
+
+## Output
+
+KiCad version, then per check:
+
+| Check | Errors | Warnings | Excluded | Main types |
+|---|---|---|---|---|
+| ERC | 601 | 89 | 0 | pin_not_connected 503, power_pin_not_driven 54 |
+| DRC | 0 | 3 | 0 | missing_courtyard 3 |
+| Unconnected | 0 | | | |
+| Parity | 0 | 205 | 0 | missing_footprint 199 |
+
+Then causes and fixes. Ignored checks in one line; refs and positions only for the violations discussed.

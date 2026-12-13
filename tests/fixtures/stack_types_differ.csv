@@ -1,0 +1,12 @@
+name,TESTxx
+reference,U
+footprint,Test_Lib:X
+footprint_filter,X*
+datasheet,https://example.com/ds.pdf
+description,"Test part"
+keywords,test
+,,,,
+Pin,Name,Type,Side
+1,VDD,power_in,top
+2,GND,power_in,bottom
+3,GND,passive,bottom

@@ -1,0 +1,12 @@
+name,LMA3729Txxx
+reference,MK
+footprint,Test_Lib:LinkMems_LGA-4_3.76x2.95mm
+footprint_filter,LinkMems*LGA*3.76x2.95mm*
+datasheet,https://example.com/ds.pdf
+description,"Analog MEMS microphone, LGA-4"
+keywords,microphone MEMS
+,,,,
+Pin,Name,Type,Side
+1,VDD,power_in,top
+4,OUT,output,right
+"2,3",GND,power_in,bottom

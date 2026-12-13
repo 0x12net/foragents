@@ -1,0 +1,9 @@
+{
+  "name": "foragents",
+  "version": "0.1.0",
+  "description": "Agent skills for electronics design: KiCad 10 symbols, footprints and 3D models in the official library style, ERC/DRC checks and fab exports, JLCPCB part search",
+  "author": {
+    "name": "0x12net"
+  },
+  "repository": "https://github.com/0x12net/foragents"
+}
