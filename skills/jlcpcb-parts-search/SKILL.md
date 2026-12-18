@@ -16,6 +16,7 @@ allowed-tools: Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/*)
 
 1. In **JLCPCB** stock in the needed quantity. LCSC stock is another warehouse: ignore it.
 2. Parameters match the request with margin (voltage, power, current, tolerance).
+3. Connectors: the same function, not just the series name: `detail` params `Number of Contacts`, `Protocol Standard`, `Mounting Type` (USB-C: 6P is power only, 16P USB 2.0, 24P USB 3.x; straddle/mid-mount fits one board thickness). Confirm with the datasheet before recommending.
 
 ## Selection priority
 

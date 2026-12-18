@@ -64,4 +64,5 @@ Units: millimetres.
 
 ### Silkscreen
 
+- References visible, values hidden.
 - The smallest size the fab and the lead allow; labels aligned on the part axes.

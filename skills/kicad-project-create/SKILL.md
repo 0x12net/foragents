@@ -1,6 +1,6 @@
 ---
 name: kicad-project-create
-description: Create a new KiCad hardware repository from the team template 0x12net/hardware-template - board stackup choice, main.* project files, title block, README, license. Use when the user starts a new board or device ("new KiCad project", "create a hardware repo", "start a PCB project from the template", "set up a project for a 4-layer board").
+description: Create a new KiCad hardware repository from the team template 0x12net/hardware-template - board stackup choice, main.* project files, title block, README, license. Use when the user starts a new board or device ("new KiCad project", "create a hardware repo", "start a PCB project from the template", "set up a project for a 4-layer board") or ports a design from another EDA ("port this EasyEDA project to KiCad", "convert the Altium board").
 ---
 
 # KiCad project create
@@ -31,4 +31,5 @@ Source of truth: the README section "Before use" of [0x12net/hardware-template](
 2. Read `<target>/README.md` "Before use"; ask the questions of requirement 1.
 3. Apply the steps of "Before use" with requirements 4–7. Remove the "Before use" section from the README; fill `# <code>`, a one-line description and `## Production:` (keep only the chosen values).
 4. Check (requirement 8).
-5. Report: the files kept and deleted, check results, what the user does next: thickness in GUI if not 1.6 mm, board photo, `hardware/main.kicad_dru` for the fab, project `AGENTS.md`, first commit and push.
+5. **Port** from another EDA: continue with [port.md](references/port.md).
+6. Report: the files kept and deleted, check results, what the user does next: thickness in GUI if not 1.6 mm, board photo, `hardware/main.kicad_dru` for the fab, project `AGENTS.md`, first commit and push.

@@ -65,10 +65,41 @@ class BoxExtras(unittest.TestCase):
         self.assertIn('(pad "2" smd roundrect', t)  # not square: kept
         self.assertEqual(t.count("roundrect_rratio"), 1)
 
+    def test_roundrect_pads(self):
+        rect = ('\t(pad "1" smd rect\n\t\t(at -0.425 -0.725)\n\t\t(size 0.65 0.85)\n'
+                '\t\t(layers "F.Cu" "F.Mask" "F.Paste")\n\t\t(uuid "x")\n\t)\n')
+        tht = '\t(pad "2" thru_hole rect\n\t\t(at 0 0)\n\t\t(size 1 1)\n\t\t(layers "*.Cu" "*.Mask")\n\t)\n'
+        t = fp.roundrect_pads(rect + tht + pad("3", 1, 1))
+        self.assertIn('(pad "1" smd roundrect\n', t)
+        self.assertIn('(layers "F.Cu" "F.Mask" "F.Paste")\n\t\t(roundrect_rratio 0.25)\n\t\t(uuid "x")', t)
+        self.assertIn('(pad "2" thru_hole rect', t)  # THT untouched
+        self.assertEqual(t.count("roundrect_rratio"), 2)  # pad 3 was roundrect already
+
     def test_model_rotate(self):
         t = fp.set_model_rotate(fp.MODEL_BLOCK.format("m.step"), "[0, 0, 90]")
         self.assertIn("(rotate\n\t\t\t(xyz 0 0 90)", t)
         self.assertIn("(offset\n\t\t\t(xyz 0 0 0)", t)
+
+
+class PlacePoint(unittest.TestCase):
+    """Model point -> FP coordinates (y down); checked against KiCad 10 renders."""
+
+    def near(self, a, b):
+        for x, y in zip(a, b):
+            self.assertAlmostEqual(x, y, places=6)
+
+    def test_identity_flips_y(self):
+        self.near(fp.place_point((1, 2, 3), [1, 1, 1], [0, 0, 0], [0, 0, 0]), (1, -2, 3))
+
+    def test_z_turns_clockwise_from_top(self):
+        self.near(fp.place_point((1, 0, 0), [1, 1, 1], [0, 0, 90], [0, 0, 0]), (0, 1, 0))
+
+    def test_x_minus_90_stands_model_y_up(self):
+        # connector models drawn lying (mating face along +y): file rotate -90 0 0, dialog shows 90
+        self.near(fp.place_point((0, 1, 0), [1, 1, 1], [-90, 0, 0], [0, 0, 0]), (0, 0, 1))
+
+    def test_offset_after_rotation(self):
+        self.near(fp.place_point((0, 1, 0), [2, 2, 2], [-90, 0, 0], [0, -7.3, 3.5]), (0, 7.3, 5.5))
 
 
 if __name__ == "__main__":

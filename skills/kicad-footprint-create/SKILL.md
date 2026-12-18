@@ -26,9 +26,11 @@ allowed-tools: Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/*)
 9. **The owner decides placement**: ask for the library nickname, its path and its 3D model folder; never choose them. `--force` only with consent.
 10. **3D model is mandatory** (`show`/`check` mark a missing one `MISSING`, official FPs too). In this order:
     1. **Similar package**: `models '<regex>'`; fits when body, height, pin count, pitch and lead shape match (`WQFN-16 3x3 P0.5 EP1.68` for `VQFN-…`). Reference official ones in place (`${KICAD10_3DMODEL_DIR}/…`).
-    2. **Model generator** (`gullwing`, `no_lead`, `grid_array`): `gen --3d` with the spec's 3D keys ([generator-specs.md](references/generator-specs.md)) → `<data>/kicad-lib/models/<name>.step`. For an official FP: copy its spec from `<data>/kicad-library-tools/data/package/<family>/`, add the 3D keys, compare the result with the official FP (`show`). Needs `setup --3d` (rule 14).
-    3. **Manufacturer's STEP** for the exact package (connectors, modules: `box` has no model generator) into `<data>/models/`; behind a login: give the user the link.
-    4. **Nothing fits**: agree with the owner who makes it. Never write STEP by hand.
+    2. **Model generator** (`gullwing`, `no_lead`, `grid_array`): `gen --3d` with the spec's 3D keys ([generator-specs.md](references/generator-specs.md)) → `<data>/kicad-lib/models/<name>.step`. For an official FP: copy its spec from `<data>/kicad-library-tools/data/package/<family>/`, add the 3D keys, compare the result with the official FP (`show`). Needs `setup --3d` (rule 15).
+    3. **Manufacturer's STEP** for the exact package (connectors, modules: `box` has no model generator) into `<data>/models/`; behind a login: give the user the link. A STEP from another library or vendor keeps its own axes (connectors are often drawn lying, mating face along +y): expect a rotation.
+    4. **Nothing fits**: a CadQuery script by [cadquery-model.md](references/cadquery-model.md), after the owner agreed; or the owner makes it. Never write STEP text by hand.
+
+    **The model looks like the part**, not only its size: the IC generators (`gullwing`, `no_lead`, `grid_array`) make a black plastic body with a pin-1 dot. For an LED or another optical part that is wrong (the owner rejected one): white or clear body, translucent lens: 10.4.
 
     New STEP files go to the owner's folder with `install --model-file`.
 11. **EP without vias**: the plain variant over `*_ThermalVias`, no `thermal_vias` in specs, unless the owner asks.
@@ -36,21 +38,24 @@ allowed-tools: Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/*)
     - **Pins**: in `_3d_xray.png` every lead/ball sits on a pad, counts equal; in `_3d_top.png` the model's pin-1 mark is at the silk pin-1 mark.
     - **Size** (`model extent` lines): body = F.Fab (gull-wing: leads span E across the rows), inside silk and courtyard, centred. Every `CHECK` line is a fault until explained.
     - Shifted or turned: offset/rotation in the Footprint Editor; wrong size: another model. Report it.
-13. **Team rules on top of KLC**: QFN/DFN pads 0.2 mm beyond the body (hand soldering, inspection; if the datasheet gives less, propose it). Pin numbers without leading zeros. Rounded-rectangle pads; round only for a round datasheet land. Pin 1 also marked on copper where the package has a convention.
-14. **Large downloads only with the user's explicit consent**: `setup --yes` (~30 MB), `setup --3d --yes` (CadQuery, ~1.7 GB).
+    - **Sign**: the 3D Models tab shows the rotation **negated** relative to `(rotate (xyz …))` in the file; offset and scale as in the file (KiCad 10.0.8, by render). Dialog values from the user → negate the rotation in the file; render before reporting.
+    - Below the board: pins and pegs through holes are fine (`check` says so); the body is not.
+13. **SMD contacts with THT pegs or shell** (USB, HDMI, card sockets): `(attr smd)` as the official ones; `through_hole` breaks KLC F6/F7. DRC `footprint_type_mismatch` on them is expected.
+14. **Team rules on top of KLC**: QFN/DFN pads 0.2 mm beyond the body (hand soldering, inspection; if the datasheet gives less, propose it). Pin numbers without leading zeros. Rounded-rectangle pads (`copy` converts rectangular SMD pads, `--keep-pads` not); round only for a round datasheet land. Pin 1 also marked on copper where the package has a convention.
+15. **Large downloads only with the user's explicit consent**: `setup --yes` (~30 MB), `setup --3d --yes` (CadQuery, ~1.7 GB).
 
 ## Tools
 
 ```sh
 python3 ${CLAUDE_SKILL_DIR}/scripts/klt.py status        # data dir, tools (venv BROKEN -> setup --yes), CadQuery, kicad-cli, libraries, ${VARS}
-python3 ${CLAUDE_SKILL_DIR}/scripts/klt.py setup [--3d] --yes   # rule 14
+python3 ${CLAUDE_SKILL_DIR}/scripts/klt.py setup [--3d] --yes   # rule 15
 python3 ${CLAUDE_SKILL_DIR}/scripts/fp.py find '^QFN-24-1EP_4x4mm' --pads 25 [--project DIR]   # official + KiCad tables; regex, pad-number count
 python3 ${CLAUDE_SKILL_DIR}/scripts/fp.py show Package_DFN_QFN:QFN-24-1EP_4x4mm_P0.5mm_EP2.6x2.6mm   # pads (summary above 40; --all), extents, model [ok|MISSING]
 python3 ${CLAUDE_SKILL_DIR}/scripts/fp.py models 'QFN-24-1EP_4x4mm'   # model files in ${*3DMODEL*} folders
 python3 ${CLAUDE_SKILL_DIR}/scripts/fp.py gen no_lead <spec>.yaml --lib <nickname> --model '${MY_3DMODEL_DIR}/{name}.step' [--3d]   # -> <data>/kicad-lib/<nickname>.pretty/ (+ models/<name>.step)
-python3 ${CLAUDE_SKILL_DIR}/scripts/fp.py copy Package_DFN_QFN:<name> --lib <nickname> --model '<model path>'   # existing FP -> <data>/kicad-lib/<nickname>.pretty/ with this model
+python3 ${CLAUDE_SKILL_DIR}/scripts/fp.py copy Package_DFN_QFN:<name> --lib <nickname> --model '<model path>' [--keep-pads]   # existing FP -> <data>/kicad-lib/<nickname>.pretty/ with this model, rect SMD pads -> roundrect
 python3 ${CLAUDE_SKILL_DIR}/scripts/fp.py check <file>.kicad_mod     # KLC, model exists and fits, PNG (framed on the courtyard), _3d.png, _3d_top.png, _3d_xray.png; exit 1 on findings
-python3 ${CLAUDE_SKILL_DIR}/scripts/fp.py install <file>.kicad_mod --to <path>/<nickname>.pretty [--model-file <x>.step] [--force]   # STEP -> the FP's model path
+python3 ${CLAUDE_SKILL_DIR}/scripts/fp.py install <file>.kicad_mod --to <path>/<nickname>.pretty [--model '${MY_3DMODEL_DIR}/{name}.step'] [--model-file <x>.step] [--force]   # --model: model path of the installed copy; STEP -> that path
 ```
 
 | Family | Packages |
@@ -69,14 +74,14 @@ Spec keys: [generator-specs.md](references/generator-specs.md). Chip passives, S
 
 ## Workflow
 
-1. **Identify** the orderable part, its package code and the pages with the package drawing and recommended land pattern. Ask if the package is ambiguous. If the vendor site gives no direct PDF (script-only viewer, login), search the document's title and number (`UG865`) for a copy of the same revision, and report where it came from.
-2. **Search** with `find`/`show`. A match with a model: answer `LIB:NAME`, stop. Without a model: `copy` it instead of steps 4–6 `gen`, model by rule 10 (10.2: its official spec in step 4).
-3. **Ask** for placement (rule 9), unless given.
+1. **Identify** the orderable part, its package code and the pages with the package drawing and recommended land pattern. Ask if the package is ambiguous. LCSC `www.lcsc.com/datasheet/C<n>.pdf` returns an HTML page: the PDF is the `datasheet.lcsc.com/…pdf` link inside it. If the vendor site gives no direct PDF (script-only viewer, login), search the document's title and number (`UG865`) for a copy of the same revision, and report where it came from.
+2. **Search** with `find`/`show`. A match with a model: answer `LIB:NAME`, stop. Without a model: `copy` it (after step 3) instead of steps 4–6 `gen`, model by rule 10 (10.2: its official spec in step 4).
+3. **Ask** for placement (rule 9), unless given, before `copy`/`gen`: never pick a library to fill `--lib`.
 4. **Spec**: the family section of the reference + one similar official spec → `<data>/kicad-lib/specs/<part>.yaml`; confirm (rule 3).
-5. **Setup** if `status` shows tools missing or venv `BROKEN` (rule 14).
+5. **Setup** if `status` shows tools missing or venv `BROKEN` (rule 15).
 6. **Generate**, 3D model (rule 10), **check**: fix findings not listed below. Open the PNGs: pin 1 as in the datasheet top view, pad count, rows, courtyard; model by rule 12.
 7. **Compare** with the datasheet's recommended land pattern: report pad or span differences over 0.1 mm; the user picks.
-8. **Install** (`--model-file` for a new STEP), `check` the installed file. Kept in `<data>` instead: no `install`; `--model` = absolute `<data>/kicad-lib/models/{name}.step` (F9.3 expected).
+8. **Install** (`--model-file` for a new STEP), `check` the installed file. Checked before with an absolute `<data>` model path (`check` cannot find `${VAR}/<x>.step` before it is installed): `install --model '${VAR}/{name}.step'`, no hand edit. Kept in `<data>` instead: no `install`; `--model` = absolute `<data>/kicad-lib/models/{name}.step` (F9.3 expected).
 
 ## Expected KLC findings
 

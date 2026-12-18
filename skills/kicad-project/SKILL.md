@@ -26,7 +26,7 @@ Not in git: `*.kicad_prl`, any `*.kicad_pro` other than `main.kicad_pro`, `build
 ## Requirements
 
 1. **KiCad files are the designer's.** Change `.kicad_sch`, `.kicad_pcb`, `.kicad_pro`, `.kicad_dru` only when asked; otherwise say what to change in the GUI (sheet, reference, position, value).
-2. **Before editing a KiCad file as text**: the user saves and closes it in KiCad (an open editor overwrites it on the next save); after: `check` (kicad-cli), the user reopens it.
+2. **Before editing a KiCad file as text or with pcbnew**: the user saves and closes it in KiCad (an open editor overwrites it on the next save; open now = `~<file>.lck` next to it); after: `check` (kicad-cli), the user reopens it or uses File → Revert, never saves from the old session.
 3. **No format upgrades**: no `* upgrade`, no saving with another KiCad version, unless asked: the diff hides the real change.
 4. **Design rules** (`main.kicad_dru`, board setup, net classes) follow this project's fab: never change them to silence DRC; report the violation.
 5. **Libraries**: parts from the project's library tables. A new part: the team's shared library, or `hardware*/localLib.*` if only this project needs it; the owner chooses, ask.

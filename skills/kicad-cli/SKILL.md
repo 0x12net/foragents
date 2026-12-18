@@ -1,6 +1,6 @@
 ---
 name: kicad-cli
-description: Check and export KiCad projects from the command line with kicad-cli (KiCad 10). Use to run ERC or DRC and triage violations ("check the schematic", "run DRC", "why does CI fail on ERC", "is the board in sync with the schematic"), to look at a board or schematic (3D render, SVG/PDF, netlist, board stats), to export BOM, position file, gerbers, drill, STEP, or to build release files locally or explain how to make a release.
+description: Check and export KiCad projects from the command line with kicad-cli (KiCad 10). Use to run ERC or DRC and triage violations ("check the schematic", "run DRC", "why does CI fail on ERC", "is the board in sync with the schematic"), to prove a schematic change kept the connectivity ("did the symbol swap break any net"), to script board edits with pcbnew Python, to look at a board or schematic (3D render, SVG/PDF, netlist, board stats), to export BOM, position file, gerbers, drill, STEP, or to build release files locally or explain how to make a release.
 allowed-tools: Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/*)
 ---
 
@@ -10,7 +10,7 @@ allowed-tools: Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/*)
 
 - **DRC rules**: board setup + `<project>.kicad_dru`.
 - **Schematic parity**: DRC section comparing board and schematic; only with `--schematic-parity`.
-- **Ignored check**: severity `ignore` in the project; never reported, listed as `ignored_checks`.
+- **Ignored check**: severity `ignore` in the project; never reported, listed as `ignored_checks`. To review one (the template ignores `silk_*`), run DRC on a copy in `<data>` with that severity set to `error`.
 - **Exclusion**: one violation excluded in the GUI; reported only with `--severity-exclusions`/`--severity-all`.
 - **`<data>`**: `$CLAUDE_PLUGIN_DATA`, else the foragents `.local/`.
 
@@ -32,19 +32,33 @@ python3 ${CLAUDE_SKILL_DIR}/scripts/kicad.py which                     # command
 python3 ${CLAUDE_SKILL_DIR}/scripts/kicad.py check hardware [--drc] [--refill-zones]
 # Every item of one type with refs and positions; raw reports only through this (hundreds of KB)
 python3 ${CLAUDE_SKILL_DIR}/scripts/kicad.py summary <data>/kicad/hardware/erc.json --type pin_not_driven
+# Connectivity of two schematics (.net or project), net names ignored; renames OLD=NEW, OLD.PIN=NEW.PIN apply to A
+python3 ${CLAUDE_SKILL_DIR}/scripts/kicad.py netdiff <data>/kicad/before.net hardware HDMI1=J1 HDMI1.20=J1.SH
 # Any read-only kicad-cli command; --quiet drops stdout
 python3 ${CLAUDE_SKILL_DIR}/scripts/kicad.py cli pcb export stats --format json -o <out>/stats.json hardware/main.kicad_pcb
 ```
 
-`check`: exit `0` no errors, `1` errors or parity not checked, `3` kicad-cli failed; report paths on `--- ` lines.
+`check`: exit `0` no errors, `1` errors, parity not checked or `.kicad_dru` not loaded, `3` kicad-cli failed; report paths on `--- ` lines. `NOTE: open in KiCad now` (lock files): the GUI holds those files (kicad-project, requirement 2).
+
+`netdiff`: exit `0` identical, `1` differs. Before a schematic refactor (symbol swap, relabel, sheet split) export `before.net` (`cli sch export netlist`); after it, `netdiff` must say identical with only the intended renames.
 
 > [!WARNING]
 > - **Flatpak** sees only `$HOME` and `/media`: `/tmp` files "do not exist" (exit 3); the script refuses them. Flatpak and GUI share one config.
 > - kicad-cli on a missing input creates an empty `<name>.kicad_prl`; with `cli`, check the path first.
 > - DRC checks zone fills **as saved**; `--refill-zones` refills in memory only.
+> - One bad rule in `.kicad_dru` (syntax, a property that does not exist such as `A.Parent.Reference`) drops **the whole file** without a message; DRC then uses board setup only. `check` tests it with a probe rule on a copy: `NOT used` is an error. Rules for one part: `A.memberOfFootprint('J3')`.
 > - Without `--schematic-parity` the parity section is empty, not passed. `Failed to fetch schematic netlist` still exits 0; `check` reports it as an error.
 > - `lib_symbol_mismatch`/`lib_footprint_mismatch` depend on this machine's libraries; CI differs. Not a design error.
 > - ERC positions are mm on the sheet named in `[...]`.
+
+## Python (pcbnew)
+
+For board edits kicad-cli cannot do (replace footprints, move items), only on the user's request (requirement 1). Flatpak: `flatpak run --command=python3 org.kicad.KiCad <script>.py <args>`; the script and the board under `$HOME` (else `--filesystem=<dir>`). Observed in KiCad 10.0.8:
+
+- `board.Add(fp)` before `fp.Flip(...)`; never touch an item after `board.Remove(item)`: segfault.
+- After `BuildConnectivity()` or a removal, `board.GetTracks()` can stop being iterable: take `list(board.GetTracks())` once, remove at the end.
+- `FOOTPRINT.RemoveField` does not exist; exit code 139 after `board.Save()` is harmless (the file is written).
+- A replaced footprint keeps the symbol link only with `SetPath`, `SetSheetname`, `SetSheetfile` copied from the old one; then `check` (parity).
 
 ## Commands (after `kicad.py cli`)
 
@@ -84,8 +98,9 @@ python3 ${CLAUDE_SKILL_DIR}/scripts/fab.py <repo> -g -c --commit 1a2b3c4
 
 1. `which`; not found: tell the user, install nothing.
 2. `check <dir>` (`--refill-zones` if the board has zones not refilled).
-3. Triage, errors first: `unconnected_items` and DRC errors are real defects; parity: board out of date ("Update PCB from Schematic") or field differences; `power_pin_not_driven`: missing `PWR_FLAG` on a supply from a connector or a passive pin. Hundreds of one type in one area: find the single cause (sheet not linked, unfinished part) before listing.
-4. `summary --type` for the types that matter. After fixes, `check` again and compare counts.
+3. If `.kicad_dru` is `NOT used`, fix it first: every other DRC count is wrong.
+4. Triage, errors first: `unconnected_items` and DRC errors are real defects; parity: board out of date ("Update PCB from Schematic") or field differences; `power_pin_not_driven`: missing `PWR_FLAG` on a supply from a connector or a passive pin. Hundreds of one type in one area: find the single cause (sheet not linked, unfinished part) before listing.
+5. `summary --type` for the types that matter. After fixes, `check` again and compare counts.
 
 ## Output
 

@@ -7,6 +7,7 @@ import argparse
 import collections
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -81,6 +82,92 @@ def resolve_project(path):
         sys.exit(f"ERROR: {p} does not exist")
     sch, pcb = p.with_suffix(".kicad_sch"), p.with_suffix(".kicad_pcb")
     return (sch if sch.exists() else None), (pcb if pcb.exists() else None)
+
+
+def open_in_kicad(path):
+    """KiCad lock files (~<file>.lck) in the project dir: those files are open in a KiCad editor."""
+    d = Path(path).resolve()
+    d = d if d.is_dir() else d.parent
+    return sorted(p.name[1:-4] for p in d.glob("~*.lck"))
+
+
+RULE_PROBE = """
+(rule "agent_rule_probe"
+\t(constraint track_width (min 1000mm))
+\t(condition "A.Type == 'Track'"))
+"""
+
+
+def probe_rules(pcb, out):
+    """True/False: <board>.kicad_dru is/is not used by DRC; None: no rule file or no tracks to test on.
+    KiCad drops the WHOLE rule file on one bad rule (syntax, unknown property) without any message,
+    so DRC runs with board setup only: a copy with an always-violated rule shows whether it loads."""
+    dru = pcb.with_suffix(".kicad_dru")
+    text = pcb.read_text(encoding="utf-8", errors="replace")
+    if not dru.exists() or "(segment" not in text:
+        return None
+    work = out / "rule_probe"
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True)
+    try:
+        shutil.copy(pcb, work / pcb.name)
+        if pcb.with_suffix(".kicad_pro").exists():
+            shutil.copy(pcb.with_suffix(".kicad_pro"), work / f"{pcb.stem}.kicad_pro")
+        (work / dru.name).write_text(dru.read_text(encoding="utf-8") + RULE_PROBE, encoding="utf-8")
+        rpt = work / "drc.json"
+        rc, _ = run_cli(["pcb", "drc", "--format", "json", "--severity-all", "-o", str(rpt), str(work / pcb.name)],
+                        quiet=True, capture_err=True)
+        if rc != 0 or not rpt.exists():
+            return None
+        return "agent_rule_probe" in rpt.read_text(encoding="utf-8")
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+TOKEN = re.compile(r'"((?:[^"\\]|\\.)*)"|([()])|([^\s()"]+)')
+
+
+def netlist_nets(text):
+    """KiCad netlist (.net) -> {net name: frozenset of 'REF.PIN'}."""
+    i = text.find("(nets")
+    if i < 0:
+        sys.exit("ERROR: no (nets ...) section: not a KiCad netlist")
+    stack, nets = [[]], {}
+    for m in TOKEN.finditer(text, i):
+        if m.group(2) == "(":
+            stack.append([])
+        elif m.group(2) == ")":
+            node = stack.pop()
+            stack[-1].append(node)
+            if len(stack) == 1:
+                break  # end of (nets ...)
+        else:
+            stack[-1].append(m.group(1) if m.group(1) is not None else m.group(3))
+    def field(node, key):
+        return next((k[1] for k in node[1:] if isinstance(k, list) and len(k) > 1 and k[0] == key), None)
+    for net in stack[0][0][1:]:
+        if isinstance(net, list) and net and net[0] == "net":
+            pins = frozenset(f"{field(n, 'ref')}.{field(n, 'pin')}" for n in net[1:]
+                             if isinstance(n, list) and n and n[0] == "node")
+            nets[field(net, "name") or field(net, "code")] = pins
+    return nets
+
+
+def compare_nets(a, b, renames=()):
+    """Compare by connectivity, names ignored. renames: 'OLD=NEW' refs or 'OLD.PIN=NEW.PIN' pins, applied to a.
+    Returns (only in a: [(name, pins)], only in b: [...], renamed: [(name a, name b)])."""
+    ren = dict(r.split("=", 1) for r in renames)
+    def mapped(p):
+        if p in ren:
+            return ren[p]
+        ref, pin = p.rsplit(".", 1) if "." in p else (p, "")
+        return f"{ren.get(ref, ref)}.{pin}"
+    a = {frozenset(mapped(p) for p in pins): name for name, pins in a.items()}
+    b = {pins: name for name, pins in b.items()}
+    only_a = sorted((a[k], sorted(k)) for k in set(a) - set(b))
+    only_b = sorted((b[k], sorted(k)) for k in set(b) - set(a))
+    renamed = sorted((a[k], b[k]) for k in set(a) & set(b) if a[k] != b[k])
+    return only_a, only_b, renamed
 
 
 def load(report):
@@ -182,6 +269,10 @@ def cmd_check(a):
     out.mkdir(parents=True, exist_ok=True)
     worst = 0
     runs = []
+    locked = open_in_kicad((sch or pcb).parent)
+    if locked:
+        print(f"NOTE: open in KiCad now: {', '.join(locked)}. The check reads the files as saved; "
+              "a text edit is lost on KiCad's next save (the user saves and closes first, or File > Revert after)")
     if do_erc:
         if not sch:
             print("WARN: no schematic, ERC skipped")
@@ -206,8 +297,45 @@ def cmd_check(a):
         if "Failed to fetch schematic netlist" in err:
             print("ERROR: schematic parity was NOT checked (netlist failed): empty [schematic_parity] means nothing")
             worst = max(worst, 1)
+        if tag == "drc":
+            ok = probe_rules(pcb, out)
+            if ok is False:
+                print(f"ERROR: {pcb.with_suffix('.kicad_dru').name} is NOT used: one bad rule (syntax, unknown property "
+                      "such as A.Parent.*) drops the whole file silently; DRC above ran with board setup only")
+                worst = max(worst, 1)
+            elif ok:
+                print(f"rules: {pcb.with_suffix('.kicad_dru').name} loaded")
         print()
     return worst
+
+
+def cmd_netdiff(a):
+    out = Path(a.out).resolve() if a.out else DATA / "netdiff"
+    nets = []
+    for tag, src in (("a", a.a), ("b", a.b)):
+        p = Path(src)
+        if p.suffix != ".net":
+            sch, _ = resolve_project(p)
+            if not sch:
+                sys.exit(f"ERROR: no schematic for {src}")
+            out.mkdir(parents=True, exist_ok=True)
+            p = out / f"{tag}.net"
+            p.unlink(missing_ok=True)
+            if run_cli(["sch", "export", "netlist", "-o", str(p), str(sch)], quiet=True) or not p.exists():
+                print(f"ERROR: netlist export failed: {sch}")
+                return 3
+        nets.append(netlist_nets(p.read_text(encoding="utf-8")))
+    only_a, only_b, renamed = compare_nets(*nets, a.rename)
+    same = not only_a and not only_b
+    print(f"nets: {len(nets[0])} vs {len(nets[1])}: {'connectivity identical' if same else 'connectivity DIFFERS'}")
+    for sign, rows in (("-", only_a), ("+", only_b)):
+        for name, pins in rows[:a.limit]:
+            print(f" {sign} {name}: {' '.join(pins[:12])}{' ...' if len(pins) > 12 else ''}")
+        if len(rows) > a.limit:
+            print(f" {sign} ... {len(rows) - a.limit} more")
+    if renamed:
+        print(f"renamed nets ({len(renamed)}): " + ", ".join(f"{x} -> {y}" for x, y in renamed[:a.limit]))
+    return 0 if same else 1
 
 
 def cmd_summary(a):
@@ -237,6 +365,14 @@ def main():
     p.add_argument("--out", help=f"report dir (default {DATA}/<project dir name>)")
     p.add_argument("--limit", type=int, default=20, help="max violation types per section")
     p.set_defaults(func=cmd_check)
+
+    p = sub.add_parser("netdiff", help="compare two schematics' connectivity (sets of REF.PIN), net names ignored")
+    p.add_argument("a", help="before: .net file or project path")
+    p.add_argument("b", help="after: .net file or project path")
+    p.add_argument("rename", nargs="*", help="OLD=NEW reference or OLD.PIN=NEW.PIN pin renames, applied to A")
+    p.add_argument("--out", help=f"exported netlists (default {DATA}/netdiff)")
+    p.add_argument("--limit", type=int, default=15)
+    p.set_defaults(func=cmd_netdiff)
 
     p = sub.add_parser("summary", help="summarize an ERC/DRC JSON report")
     p.add_argument("report")

@@ -292,6 +292,50 @@ def normalize_stacks(lib_path):
     return stacks
 
 
+PITCH = 2.54  # 100 mil: pin pitch and the gap from an outer pin to the body edge
+
+
+def house_body(lib_path):
+    """House style of the body rectangle (KLC S3.3 differs on purpose): outline width 0 (KiCad
+    default), and one pin pitch (100 mil) from the outermost pin to the body edge: the generator
+    leaves 200 mil. An edge that carries pins (top/bottom pins for the top/bottom edge) stays
+    where it is. Reference/Value above the body and the fields below it move with the edges."""
+    sys.path.insert(0, str(klt.KLT / "library_utils/common"))
+    from kicad_sym import KicadLibrary
+    lib = KicadLibrary.from_file(lib_path)
+    changed = []
+    for sym in lib.symbols:
+        dtop = dbot = 0.0
+        for r in sym.rectangles:
+            r.stroke_width = 0
+            pins = [p for p in sym.pins if p.unit == r.unit and p.body_style_idx == r.body_style_idx]
+            side = {o: [p for p in pins if p.rotation == o] for o in (0, 90, 180, 270)}
+            lr = side[0] + side[180]  # pins on the left/right edges
+            tb = side[90] + side[270]  # pins on the bottom/top edges
+            x0, x1 = sorted((r.startx, r.endx))
+            y0, y1 = sorted((r.starty, r.endy))
+            if lr:
+                ny1 = y1 if side[270] else round(max(p.posy for p in lr) + PITCH, 4)
+                ny0 = y0 if side[90] else round(min(p.posy for p in lr) - PITCH, 4)
+                if r.unit in (0, 1):
+                    dtop, dbot = ny1 - y1, ny0 - y0
+                y0, y1 = ny0, ny1
+            if tb:
+                x1 = x1 if side[180] else round(max(p.posx for p in tb) + PITCH, 4)
+                x0 = x0 if side[0] else round(min(p.posx for p in tb) - PITCH, 4)
+            r.startx, r.starty, r.endx, r.endy = x0, y1, x1, y0
+        for prop in sym.properties:
+            if prop.name in ("Reference", "Value"):
+                prop.posy = round(prop.posy + dtop, 4)
+            elif prop.name in ("Datasheet", "Description"):
+                prop.posy = round(prop.posy + dbot, 4)
+        changed.append(sym.name)
+    tmp = lib_path.with_suffix(".tmp.kicad_sym")
+    lib.write_as_file(tmp, overwrite=True)
+    tmp.replace(lib_path)
+    return changed
+
+
 def cmd_gen(a):
     klt.require_klt()
     errs, warns, meta, _ = verify(a.csv)
@@ -318,6 +362,7 @@ def cmd_gen(a):
             print(ln)
     for s in normalize_stacks(out):
         print(f"stack: {s}")
+    house_body(out)
     print(out)
 
 

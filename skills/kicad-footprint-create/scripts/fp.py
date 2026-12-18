@@ -192,8 +192,12 @@ def model_status(f, project=None, lib_dir=None):
     ${KIPRJMOD} without --project: the folder holding the .pretty (lib_dir, else the file's)."""
     vars = klt.path_vars(project)
     vars.setdefault("KIPRJMOD", str((lib_dir or f.parent).parent))
+    return model_status_text(f.read_text(encoding="utf-8"), vars)
+
+
+def model_status_text(text, vars):
     out = []
-    for m in kids(sexpr(f.read_text(encoding="utf-8")), "model"):
+    for m in kids(sexpr(text), "model"):
         real = Path(klt.expand(m[1], vars))
         out.append((m[1], real, "${" not in str(real) and real.is_file()))
     return out or [(None, None, False)]
@@ -261,6 +265,13 @@ def circle_pads(t):
         return body.replace(" smd roundrect", " smd circle", 1)
     return re.sub(r'\(pad "([^"]*)" smd roundrect\n(\t+\(at [^)]*\)\n)\t+\(size ([\d.]+) ([\d.]+)\)'
                   r'(?:.|\n)*?\n\t\)', one, t)
+
+
+def roundrect_pads(t, ratio=0.25):
+    """Rectangular SMD pads -> roundrect (team rule: rounded-rectangle pads)."""
+    def one(m):
+        return m.group(1) + " smd roundrect" + m.group(2) + f"\n\t\t(roundrect_rratio {ratio})" + m.group(3)
+    return re.sub(r'(\(pad "[^"]*") smd rect(\n(?:\t\t[^\n]*\n)*?\t\t\(layers [^\n]*\))(\n)', one, t)
 
 
 def set_model_rotate(t, xyz):
@@ -393,7 +404,10 @@ def cmd_copy(a):
     dest_dir = klt.OUT / f"{a.lib}.pretty"
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest = dest_dir / f"{name}.kicad_mod"
-    dest.write_text(set_model(t, a.model, name), encoding="utf-8")
+    t = set_model(t, a.model, name)
+    if not a.keep_pads:
+        t = roundrect_pads(t)
+    dest.write_text(t, encoding="utf-8")
     print(dest)
 
 
@@ -405,7 +419,7 @@ POINT = re.compile(r"CARTESIAN_POINT\s*\(\s*'[^']*'\s*,\s*\(\s*([-\d.Ee+]+)\s*,\
 def model_extent(f, real):
     """Approximate extent of the STEP model as placed in the FP, FP coordinates (y down), mm:
     bbox of all CARTESIAN_POINTs (control points included; assemblies with moved parts mislead)
-    after the FP's scale, z rotation and offset. None for non-STEP or unreadable files."""
+    after the FP's scale, rotation and offset. None for non-STEP or unreadable files."""
     if real.suffix.lower() not in (".step", ".stp"):
         return None
     try:
@@ -423,15 +437,22 @@ def model_extent(f, real):
         k = kid(k, "xyz") if k else None
         return [float(v) for v in k[1:4]] if k else default
     sc, off, rot = xyz("scale", [1, 1, 1]), xyz("offset", [0, 0, 0]), xyz("rotate", [0, 0, 0])
-    a = math.radians(-rot[2])  # KiCad turns the model clockwise for positive z (seen from the top)
-    ca, sa = math.cos(a), math.sin(a)
-    out = []
-    for x, y, z in pts:
-        x, y, z = x * sc[0], y * sc[1], z * sc[2]
-        x, y = x * ca - y * sa, x * sa + y * ca
-        out.append((x + off[0], -(y + off[1]), z + off[2]))  # model y up -> FP y down
+    out = [place_point(p, sc, rot, off) for p in pts]
     xs, ys, zs = zip(*out)
     return min(xs), min(ys), max(xs), max(ys), min(zs), max(zs)
+
+
+def place_point(p, sc, rot, off):
+    """Model point -> FP coordinates (y down) as KiCad places it: scale, then turn by -rx about X,
+    -ry about Y, -rz about Z (the file's angles, negated; the 3D dialog shows them negated), then offset."""
+    x, y, z = p[0] * sc[0], p[1] * sc[1], p[2] * sc[2]
+    a = math.radians(-rot[0])
+    y, z = y * math.cos(a) - z * math.sin(a), y * math.sin(a) + z * math.cos(a)
+    a = math.radians(-rot[1])
+    x, z = x * math.cos(a) + z * math.sin(a), -x * math.sin(a) + z * math.cos(a)
+    a = math.radians(-rot[2])
+    x, y = x * math.cos(a) - y * math.sin(a), x * math.sin(a) + y * math.cos(a)
+    return x + off[0], -(y + off[1]), z + off[2]  # model y up -> FP y down
 
 
 def layer_extents(f):
@@ -472,7 +493,9 @@ def report_model_fit(f, real):
         if x0 < a0 - 0.05 or y0 < b0 - 0.05 or x1 > a1 + 0.05 or y1 > b1 + 0.05:
             flags.append("model sticks out of the courtyard")
     if z0 < -0.05:
-        flags.append(f"model goes {-z0:.2f} mm below the board surface (z offset?)")
+        holes = "(drill" in f.read_text(encoding="utf-8")
+        flags.append(f"model goes {-z0:.2f} mm below the board surface "
+                     + ("(pins or pegs through the board: fine; the body itself must not)" if holes else "(z offset?)"))
     for fl in flags:
         print(f"  CHECK: {fl}")
     return bool(flags)
@@ -488,6 +511,8 @@ def render_3d(f, png, view="iso"):
     view: iso | top | xray (top view, raytraced, model see-through: leads and balls over the pads).
     Returns png or None."""
     text = f.read_text(encoding="utf-8")
+    # the temp board's project dir is not the library's: resolve ${KIPRJMOD} as model_status does
+    text = text.replace("${KIPRJMOD}", f.resolve().parent.parent.as_posix())
     if view == "xray":
         text = re.sub(r'(\(model "[^"]*")', rf"\1 (opacity {XRAY_OPACITY})", text, count=1)
     fp = sexpr(text)
@@ -608,12 +633,17 @@ def cmd_install(a):
     dest = dest_dir / src.name
     if dest.exists() and not a.force:
         klt.die(f"{dest} exists; --force only after the user agreed to replace it")
+    text = src.read_text(encoding="utf-8")
+    if a.model:
+        text = set_model(text, a.model, src.stem)
     model_dest = None
     if a.model_file:
         mf = Path(a.model_file)
         if not mf.is_file():
             klt.die(f"{mf}: no such model file")
-        path, model_dest, _ = model_status(src, lib_dir=dest_dir)[0]
+        vars = klt.path_vars(None)
+        vars.setdefault("KIPRJMOD", str(dest_dir.parent))
+        path, model_dest, _ = model_status_text(text, vars)[0]
         if not path or "${" in str(model_dest):
             klt.die(f"model path {path} of the footprint does not resolve to a file path: set it first (copy --model)")
         official = klt.official_dir("3dmodels")
@@ -621,7 +651,7 @@ def cmd_install(a):
             klt.die("the model path points into the official library: never write there")
         if model_dest.exists() and not a.force:
             klt.die(f"{model_dest} exists; --force only after the user agreed to replace it")
-    shutil.copyfile(src, dest)
+    dest.write_text(text, encoding="utf-8")
     print(dest)
     if model_dest:
         model_dest.parent.mkdir(parents=True, exist_ok=True)
@@ -655,6 +685,7 @@ def main():
     cp.add_argument("--lib", required=True, help="nickname of the target library (ask the owner)")
     cp.add_argument("--model", required=True, help="3D model path, {name} = footprint name")
     cp.add_argument("--name", help="new footprint name (default: same)")
+    cp.add_argument("--keep-pads", action="store_true", help="keep rectangular pads (default: make them roundrect)")
     cp.add_argument("--project")
     mo = sub.add_parser("models", help="search 3D model files (regex on the file name)")
     mo.add_argument("pattern")
@@ -667,6 +698,8 @@ def main():
     i = sub.add_parser("install", help="copy a footprint into a .pretty library")
     i.add_argument("file")
     i.add_argument("--to", required=True, help="target <lib>.pretty directory")
+    i.add_argument("--model", help="set the 3D model path of the installed copy, {name} = footprint name, "
+                   "e.g. '${MY_3DMODEL_DIR}/{name}.step' (checked with an absolute <data> path before)")
     i.add_argument("--model-file", help="also copy this STEP to the footprint's model path")
     i.add_argument("--force", action="store_true", help="overwrite an existing footprint or model")
     a = ap.parse_args()
