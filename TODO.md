@@ -31,13 +31,28 @@ Ideas from a review of public KiCad agent skills and MCP servers, 2026-12-13. Ev
 - **Problem**: `fab.py` now passes `--exclude-dnp` to `pcb export pos` and `--check-zones` to `pcb export gerbers`; kici `scripts/kicadRelease.sh` (4ad90db) does not, so CI still places DNP parts and plots a stale zone fill. Verified on 10.0.8: a DNP part's row disappears from the CPL; `--check-zones` changed `F_Cu` of a board with a stale fill and left the board file untouched.
 - **Do**: add both flags in kici (its image is `kicad:10.0`, which has them), then drop the "Ahead of kici" note from the `fab.py` header and the sentence in kicad-cli SKILL.md "Production files".
 
-## 2. Verify first, affects the team template
+## 2. Confirmed, affects the team template
 
-### 2.1 Custom `clearance` rules may override net-class clearances
-- **Claim**: a custom `(constraint clearance (min 0.1mm))` without a condition beats every net-class clearance, so a 3 mm mains class silently drops to the fab minimum. Fab minimums belong in Board Setup → Constraints, which acts as a floor under every class.
-- **Why it matters**: the template's `main.kicad_dru` (hardware-template) has unconditional `clearance` rules ("Minimum Trace Spacing", "Pad to Track clearance") and an `edge_clearance` rule. If the claim holds, every team project is affected.
-- **Check**: a test board with a net class of clearance 1.0 mm and two of its tracks 0.5 mm apart; DRC with and without the custom rule. Record the result in kicad-cli (Requirements or warning) and, if confirmed, fix hardware-template.
+### 2.1 The template's `clearance` rules override net-class clearances
+- **Confirmed** (KiCad 10.0.8, template board `JLC0216` + its `main.kicad_dru`, a net class `HV` with clearance 1.0 mm, two of its tracks 0.5 mm apart, `pcb drc --all-track-errors`):
+
+  | Rules | HV track pair at 0.5 mm |
+  |---|---|
+  | no `.kicad_dru` | reported (`netclass 'HV' clearance 1.0 mm`) |
+  | template `main.kicad_dru` | **not reported** |
+  | only `"Minimum Trace Spacing"` (`A.Type == 'track' && B.Type != 'zone'`) | **not reported** |
+  | no `clearance` rules, fab minimum in Board Setup → Constraints (`min_clearance`) | reported |
+  | the rule limited with `&& A.NetClass == 'Default' && B.NetClass == 'Default'` | reported |
+
+  A per-pad clearance override still wins over the rule. `"pad to pad clearance (without hole, different nets)"` and `"Pad to Track clearance"` have the same form, so they override the class for their pairs too (not tested separately).
+- **Impact**: none while every class has the fab minimum (the template's classes are all 0.127 mm); a project that adds a class with a larger clearance (mains, HV, RF) gets no error for that class on track pairs.
+- **Do** (hardware-template, the team decides which): move the fab minimum to Board Setup → Constraints and delete the custom `clearance` rules, or limit them to the `Default` class. Then update the kicad-cli warning.
+- **Later**: `check` could warn when a `clearance` rule without `NetClass` in its condition meets a class whose clearance is above the rule's (part of the `.kicad_dru` lint, 3.12).
 - **Source**: [kicad-thai jlcpcb-2layer.kicad_dru header](https://github.com/Boom-Vitt/kicad-thai/blob/84c0c875186202616993891bcbbd395933703fea/skills/kicad-check/assets/rules/jlcpcb-2layer.kicad_dru#L1-L12). Optional: their [mains-220v-addon.kicad_dru](https://github.com/Boom-Vitt/kicad-thai/blob/84c0c875186202616993891bcbbd395933703fea/skills/kicad-check/assets/rules/mains-220v-addon.kicad_dru) (IEC 62368-1 creepage/clearance by net class).
+
+### 2.2 `check` reports one error per track
+- **Problem**: `pcb drc` without `--all-track-errors` reports only the first violation of each track, so a second defect on the same track stays hidden until the first is fixed (seen in the 2.1 test: the track-to-track violation was hidden behind a track-to-pad one).
+- **Do**: decide whether `kicad.py check` passes `--all-track-errors` (counts then differ from CI) or the skill tells the agent to re-run after each fix.
 
 ## 3. Scripts
 

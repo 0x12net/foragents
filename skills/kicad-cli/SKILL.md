@@ -47,6 +47,8 @@ python3 ${CLAUDE_SKILL_DIR}/scripts/kicad.py cli pcb export stats --format json 
 > - kicad-cli on a missing input creates an empty `<name>.kicad_prl`; with `cli`, check the path first.
 > - DRC checks zone fills **as saved**; `--refill-zones` refills in memory only.
 > - One bad rule in `.kicad_dru` (syntax, a property that does not exist such as `A.Parent.Reference`) drops **the whole file** without a message; DRC then uses board setup only. `check` tests it with a probe rule on a copy: `NOT used` is an error, `NOT tested` means the board has no track or hole yet. Rules for one part: `A.memberOfFootprint('J3')`.
+> - A custom `clearance` rule replaces the net-class clearance for the pairs its condition matches, even when the class asks for more: the template's `"Minimum Trace Spacing"` matches every track pair, so a class with a larger clearance (mains, HV) gets no error. Reviewing such a class: DRC on a copy in `<data>` without the `clearance` rules, `cli pcb drc --all-track-errors`.
+> - DRC reports one violation per track unless `--all-track-errors`: after a fix, `check` again.
 > - Without `--schematic-parity` the parity section is empty, not passed. `Failed to fetch schematic netlist` still exits 0; `check` reports it as an error.
 > - `lib_symbol_mismatch`/`lib_footprint_mismatch` depend on this machine's libraries; CI differs. Not a design error.
 > - ERC positions are mm on the sheet named in `[...]`.
