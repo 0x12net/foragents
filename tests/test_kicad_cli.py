@@ -59,5 +59,20 @@ class OpenInKicad(unittest.TestCase):
             self.assertEqual(kc.open_in_kicad(Path(d) / "main.kicad_pro"), ["main.kicad_pcb"])
 
 
+class RuleProbe(unittest.TestCase):
+    def test_kind(self):
+        self.assertEqual(kc.probe_kind('(kicad_pcb (segment (start 0 0)) (via (at 1 1)))'), "track")
+        self.assertEqual(kc.probe_kind('(kicad_pcb\n\t(via\n\t\t(at 1 1)))'), "hole")
+        self.assertEqual(kc.probe_kind('(pad "" np_thru_hole circle (drill 2))'), "hole")
+        self.assertEqual(kc.probe_kind('(pad "1" thru_hole oval\n(drill oval 1 2))'), "hole")
+
+    def test_none_on_empty_board(self):  # plot settings are not holes
+        self.assertIsNone(kc.probe_kind('(kicad_pcb (setup (pcbplotparams (drillshape 1))) (viasonmask no))'))
+
+    def test_every_probe_has_the_marker(self):
+        for rule in kc.RULE_PROBES.values():
+            self.assertIn('"agent_rule_probe"', rule)
+
+
 if __name__ == "__main__":
     unittest.main()

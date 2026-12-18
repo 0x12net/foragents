@@ -91,20 +91,36 @@ def open_in_kicad(path):
     return sorted(p.name[1:-4] for p in d.glob("~*.lck"))
 
 
-RULE_PROBE = """
+RULE_PROBES = {  # what the board must have -> a rule every such item violates
+    "track": """
 (rule "agent_rule_probe"
 \t(constraint track_width (min 1000mm))
 \t(condition "A.Type == 'Track'"))
-"""
+""",
+    "hole": """
+(rule "agent_rule_probe"
+\t(constraint hole_size (min 1000mm)))
+""",
+}
+
+
+def probe_kind(board_text):
+    """Which probe rule this board can violate: 'track', 'hole' (via or drilled pad) or None."""
+    if "(segment" in board_text:
+        return "track"
+    if re.search(r"\((?:via|drill)\s", board_text):  # not (drillshape ...) of the plot settings
+        return "hole"
+    return None
 
 
 def probe_rules(pcb, out):
-    """True/False: <board>.kicad_dru is/is not used by DRC; None: no rule file or no tracks to test on.
+    """True/False: <board>.kicad_dru is/is not used by DRC; None: no rule file, or no track or hole to test on.
     KiCad drops the WHOLE rule file on one bad rule (syntax, unknown property) without any message,
     so DRC runs with board setup only: a copy with an always-violated rule shows whether it loads."""
     dru = pcb.with_suffix(".kicad_dru")
     text = pcb.read_text(encoding="utf-8", errors="replace")
-    if not dru.exists() or "(segment" not in text:
+    kind = probe_kind(text)
+    if not dru.exists() or not kind:
         return None
     work = out / "rule_probe"
     shutil.rmtree(work, ignore_errors=True)
@@ -113,7 +129,7 @@ def probe_rules(pcb, out):
         shutil.copy(pcb, work / pcb.name)
         if pcb.with_suffix(".kicad_pro").exists():
             shutil.copy(pcb.with_suffix(".kicad_pro"), work / f"{pcb.stem}.kicad_pro")
-        (work / dru.name).write_text(dru.read_text(encoding="utf-8") + RULE_PROBE, encoding="utf-8")
+        (work / dru.name).write_text(dru.read_text(encoding="utf-8") + RULE_PROBES[kind], encoding="utf-8")
         rpt = work / "drc.json"
         rc, _ = run_cli(["pcb", "drc", "--format", "json", "--severity-all", "-o", str(rpt), str(work / pcb.name)],
                         quiet=True, capture_err=True)
@@ -305,6 +321,8 @@ def cmd_check(a):
                 worst = max(worst, 1)
             elif ok:
                 print(f"rules: {pcb.with_suffix('.kicad_dru').name} loaded")
+            elif pcb.with_suffix(".kicad_dru").exists():
+                print(f"rules: {pcb.with_suffix('.kicad_dru').name} NOT tested (no track or hole on the board yet)")
         print()
     return worst
 

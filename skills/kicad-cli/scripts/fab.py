@@ -9,6 +9,10 @@ Differences from kici, by design:
   `vV.V.V-VVV` placeholder and file names get the short commit hash;
 - the project is never modified: version substitution happens in a copy;
 - 3D models come from the local KiCad configuration (kici: MODELS3D_REPOS download).
+
+Ahead of kici (4ad90db lacks them; make the same change there, then drop this note):
+- CPL: `--exclude-dnp`, so DNP parts are not in the placement file;
+- gerbers: `--check-zones`, so a stale zone fill is refilled (in memory) before plotting.
 """
 import argparse
 import fnmatch
@@ -140,7 +144,8 @@ def build(opt, d, prj, name, out):
         print("-------------------- GBR+DRL -------------------- ")
         g = out / "gerber"
         g.mkdir(parents=True, exist_ok=True)
-        kicad("pcb", "export", "gerbers", pcb, "-o", f"{g}/", "--no-protel-ext", "--ev", "--use-drill-file-origin")
+        kicad("pcb", "export", "gerbers", pcb, "-o", f"{g}/", "--no-protel-ext", "--ev", "--use-drill-file-origin",
+              "--check-zones")
         kicad("pcb", "export", "drill", pcb, "-o", f"{g}/", "--format", "excellon", "--excellon-zeros-format",
               "decimal", "--excellon-oval-format", "alternate", "-u", "mm", "--generate-map", "--map-format",
               "gerberx2", "--drill-origin", "plot")
@@ -165,7 +170,7 @@ def build(opt, d, prj, name, out):
         print("------------------- CPL [CSV] ------------------- ")
         cpl = Path(o("_cpl.csv"))
         kicad("pcb", "export", "pos", pcb, "-o", str(cpl), "--side", "both", "--format", "csv", "--units", "mm",
-              "--use-drill-file-origin")
+              "--use-drill-file-origin", "--exclude-dnp")
         if not cpl.exists():
             return
         sed_first(cpl, [("Ref", "Designator"), ("PosX", "Mid X"), ("PosY", "Mid Y"), ("Rot,", "Rotation,"),

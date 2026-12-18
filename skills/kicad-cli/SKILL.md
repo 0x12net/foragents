@@ -46,7 +46,7 @@ python3 ${CLAUDE_SKILL_DIR}/scripts/kicad.py cli pcb export stats --format json 
 > - **Flatpak** sees only `$HOME` and `/media`: `/tmp` files "do not exist" (exit 3); the script refuses them. Flatpak and GUI share one config.
 > - kicad-cli on a missing input creates an empty `<name>.kicad_prl`; with `cli`, check the path first.
 > - DRC checks zone fills **as saved**; `--refill-zones` refills in memory only.
-> - One bad rule in `.kicad_dru` (syntax, a property that does not exist such as `A.Parent.Reference`) drops **the whole file** without a message; DRC then uses board setup only. `check` tests it with a probe rule on a copy: `NOT used` is an error. Rules for one part: `A.memberOfFootprint('J3')`.
+> - One bad rule in `.kicad_dru` (syntax, a property that does not exist such as `A.Parent.Reference`) drops **the whole file** without a message; DRC then uses board setup only. `check` tests it with a probe rule on a copy: `NOT used` is an error, `NOT tested` means the board has no track or hole yet. Rules for one part: `A.memberOfFootprint('J3')`.
 > - Without `--schematic-parity` the parity section is empty, not passed. `Failed to fetch schematic netlist` still exits 0; `check` reports it as an error.
 > - `lib_symbol_mismatch`/`lib_footprint_mismatch` depend on this machine's libraries; CI differs. Not a design error.
 > - ERC positions are mm on the sheet named in `[...]`.
@@ -55,8 +55,8 @@ python3 ${CLAUDE_SKILL_DIR}/scripts/kicad.py cli pcb export stats --format json 
 
 For board edits kicad-cli cannot do (replace footprints, move items), only on the user's request (requirement 1). Flatpak: `flatpak run --command=python3 org.kicad.KiCad <script>.py <args>`; the script and the board under `$HOME` (else `--filesystem=<dir>`). Observed in KiCad 10.0.8:
 
-- `board.Add(fp)` before `fp.Flip(...)`; never touch an item after `board.Remove(item)`: segfault.
-- After `BuildConnectivity()` or a removal, `board.GetTracks()` can stop being iterable: take `list(board.GetTracks())` once, remove at the end.
+- Delete with `board.Delete(item)`. `board.Remove(item)` hands the object to Python: once its last Python reference is gone, `board.GetTracks()` fails (`'SwigPyObject' object is not iterable`) or the process segfaults; use it only for an item you add back.
+- `board.Add(fp)` before `fp.Flip(...)`.
 - `FOOTPRINT.RemoveField` does not exist; exit code 139 after `board.Save()` is harmless (the file is written).
 - A replaced footprint keeps the symbol link only with `SetPath`, `SetSheetname`, `SetSheetfile` copied from the old one; then `check` (parity).
 
@@ -92,7 +92,7 @@ python3 ${CLAUDE_SKILL_DIR}/scripts/fab.py <repo> -g -c --commit 1a2b3c4
 - `-c` downloads the team's JLCPCB correction CSV from the `metadata` repo, as CI does (`--corrections <path>|none`). `_cpl_fix.csv` goes to JLCPCB.
 - `-g`: `<name>.zip` and `<name>_rezonit.zip` (no job file, drill map, `User.Comments`, `User.Drawings`).
 - `-p`, `-a` need ghostscript; `-i` needs `generate_interactive_bom.py` in `PATH`, else skipped. `-d` uses local 3D models: one missing here is missing from the STEP.
-- CI only: risk check, stock check, diff. Output equals kici's except dates, STEP entity numbering, zip member order.
+- CI only: risk check, stock check, diff. Output equals kici's except dates, STEP entity numbering, zip member order, and two fixes kici does not have yet: DNP parts are left out of the CPL, stale zone fills are refilled before the Gerbers (CI plots the fill as saved: refill and save before tagging).
 
 ## Workflow: check
 

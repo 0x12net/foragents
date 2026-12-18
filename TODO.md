@@ -25,22 +25,11 @@ Ideas from a review of public KiCad agent skills and MCP servers, 2026-12-13. Ev
 | [Zane456/PCB-Agent-Teams](https://github.com/Zane456/PCB-Agent-Teams) | `87e622b` | **PolyForm Noncommercial: ideas only** | Checkers derived from kicad-happy: take code from there |
 | [oaslananka/kicad-mcp-pro](https://github.com/oaslananka/kicad-mcp-pro) | `ba9d53c` | **AGPL-3.0: ideas only** | DFM, impedance, DRU analysis |
 
-## 1. Fixes (verified on our code)
+## 1. Fixes
 
-### 1.1 `fab.py` CPL: exclude DNP parts
-- **Problem**: [fab.py](skills/kicad-cli/scripts/fab.py) runs `pcb export pos --side both` without `--exclude-dnp`, so DNP parts end up in the file JLCPCB places from. `--exclude-dnp` exists in kicad-cli 10.0.8 (`pcb export pos --help`).
-- **Do**: add the flag; make the same change in kici `scripts/kicadRelease.sh` so CI and `fab.py` stay equal (`fab.py` is a port of it).
-- **Check**: a test board with one DNP part; the CPL has no row for it.
-
-### 1.2 `fab.py` Gerbers: refill stale zones
-- **Problem**: Gerbers are plotted from the saved zone fill; a stale fill ships unnoticed. kicad-cli 10 has `--check-zones` ("Check and refill zones if required").
-- **Do**: add `--check-zones` to `pcb export gerbers` (KiCad 10+ only; KiCad 9 lacks it); same in kici.
-- **Source**: [kicad-thai export_fab.py:131-142](https://github.com/Boom-Vitt/kicad-thai/blob/84c0c875186202616993891bcbbd395933703fea/skills/kicad-fab-export/scripts/export_fab.py#L131-L142) (adds it for version ≥ 10.0).
-
-### 1.3 kicad-cli SKILL.md: wrong cause recorded for the SWIG failures
-- **Problem**: the "Python (pcbnew)" section blames `BuildConnectivity()` for `GetTracks()` turning non-iterable. The real cause is `board.Remove(item)`: SWIG gives the C++ object to Python, which then destroys it while KiCad still points at it, and the whole process breaks (`'SwigPyObject' object has no attribute ...`, sometimes a segfault).
-- **Do**: replace the bullets with "delete with `board.Delete(item)`; `Remove()` only detaches an item you re-add". Then re-run a removal script against a copy of a board to confirm.
-- **Source**: [KiCAD-MCP-Server python/utils/board_items.py:1-35](https://github.com/mixelpixx/KiCAD-MCP-Server/blob/efb5ad6bfc19a165d156dc3615525d3f474d4acd/python/utils/board_items.py#L1-L35) (quotes KiCad's own `pcbnew.py` wrapper, issue #247).
+### 1.1 kici: the two `fab.py` fixes
+- **Problem**: `fab.py` now passes `--exclude-dnp` to `pcb export pos` and `--check-zones` to `pcb export gerbers`; kici `scripts/kicadRelease.sh` (4ad90db) does not, so CI still places DNP parts and plots a stale zone fill. Verified on 10.0.8: a DNP part's row disappears from the CPL; `--check-zones` changed `F_Cu` of a board with a stale fill and left the board file untouched.
+- **Do**: add both flags in kici (its image is `kicad:10.0`, which has them), then drop the "Ahead of kici" note from the `fab.py` header and the sentence in kicad-cli SKILL.md "Production files".
 
 ## 2. Verify first, affects the team template
 
@@ -83,10 +72,6 @@ Ideas from a review of public KiCad agent skills and MCP servers, 2026-12-13. Ev
 - **Why**: kicad-cli 8/9 silently skips a renamed copper layer; a missing model is missing from the STEP the user sends.
 - **Sources**: [kicad-thai `verify_gerbers()`](https://github.com/Boom-Vitt/kicad-thai/blob/84c0c875186202616993891bcbbd395933703fea/skills/kicad-fab-export/scripts/export_fab.py#L116-L128); [pcb-agent-workflow export_step.py](https://github.com/John-owo/pcb-agent-workflow/blob/b2936db280d693a3877d13236d1619866ed19d47/skills/kicad-enclosure-step/scripts/export_step.py).
 - **Our side**: we use `--no-protel-ext`, so match by layer name in the file names, not by `.gtl/.g1` extensions. Copper count from the board's `(layers ...)` or `pcb export stats`.
-
-### 3.4 `kicad.py check` rule probe without tracks
-- **What**: add a `hole_size (min 1000mm)` probe next to the `track_width` one, so the probe also works on boards that have holes or vias but no tracks. Today `probe_rules()` returns `None` when the board has no `(segment`.
-- **Source**: idea from kicad-thai (their DRU canary). Effort XS; add a case to `tests/test_kicad_cli.py`.
 
 ### 3.5 Connectivity assertions (extends `netdiff`)
 - **What**: a JSON file per board:
@@ -266,7 +251,7 @@ Every checker gets a known-bad case: a deliberate short or open, an orphan desig
 | `pcbnew.LoadBoard` does not load net classes from `.kicad_pro`; `SaveBoard` can write stale `net_settings` back over it: edit `.kicad_pro` as JSON | kicad-cli Python section | [KiCAD-MCP-Server utils/project_settings_guard.py](https://github.com/mixelpixx/KiCAD-MCP-Server/blob/efb5ad6bfc19a165d156dc3615525d3f474d4acd/python/utils/project_settings_guard.py) |
 | A sheet used twice needs a symbol instance `(path …)` per use, each with its own reference; otherwise the netlist drops one part and duplicates another, and ERC says nothing (10.0.5) | kicad-cli warning | KiCAD-MCP-Server [docs/KNOWN_ISSUES.md](https://github.com/mixelpixx/KiCAD-MCP-Server/blob/efb5ad6bfc19a165d156dc3615525d3f474d4acd/docs/KNOWN_ISSUES.md), [docs/HEADLESS_AUTHORING.md](https://github.com/mixelpixx/KiCAD-MCP-Server/blob/efb5ad6bfc19a165d156dc3615525d3f474d4acd/docs/HEADLESS_AUTHORING.md) |
 | kicad-cli 10.0.6 silently leaves out of the netlist a sub-sheet saved by a newer KiCad | kicad-cli warning | same |
-| `LC_ALL=C.UTF-8` may not switch kicad-cli output to English; `LANG` may be needed. Our `run_cli` sets only `LC_ALL`. Test with a non-English user locale | `kicad.py run_cli` | Seeed-Studio/kicad-mcp-server |
+| `LC_ALL=C.UTF-8` may not switch kicad-cli output to English; `LANG` may be needed. Our `run_cli` sets only `LC_ALL`. Not reproduced with flatpak 10.0.8: reports stay English with `LANG`/`LANGUAGE`/`LC_ALL` set to `ru`/`de`. Test on a native install with a non-English user locale | `kicad.py run_cli` | Seeed-Studio/kicad-mcp-server |
 | `KICAD_CONFIG_HOME`: KiCad appends `<major.minor>` itself, so do not pass a versioned path | kicad-cli | copper docs |
 | Net-class patterns are anchored regex and wildcard at once: `HV+` also matches `HVV`; escape net names | kicad-project style | copper docs |
 | SWIG in KiCad 10: `Duplicate(False)` then `Cast_to_FOOTPRINT`; `GetGlobalFootprintLib` removed; no usable stackup API (parse the file); turn off wx logging, or a missing-font dialog can hang a headless run | kicad-cli Python section | KiCAD-MCP-Server `python/` |
