@@ -25,7 +25,6 @@ tools/lint_skills.py     # checks skills against the mechanical rules of this fi
 tools/check.sh           # every automatic check: syntax, shared copies, lint, tests, plugin validate
 tests/                   # unittest, stdlib only; fixtures/ with sample inputs
 tests/scenarios/<name>.md  # test scenarios of each skill (see "Checking changes")
-.local/                  # downloads when run from the clone (datasheets/, jlcparts/…), not in git
 CLAUDE.md                # imports this file: Claude Code reads CLAUDE.md
 ```
 
@@ -109,7 +108,10 @@ Omit a section the skill does not need; add no others.
 - No tokens, passwords, keys, internal addresses or customer data.
 - Third-party skills, scripts or code ported from them: read them in full before adding them or installing them.
 - External services: public endpoints without authentication. An undocumented website API only if the team approved it, without bulk requests, with a fallback source. Approved: `jlcpcb-parts-search` → jlcpcb.com/parts web API; `kicad-footprint-create`, `kicad-symbol-create` → easyeda.com part records and modules.easyeda.com STEP models (`lcsc.py`, one part per call; fallback: the datasheet).
-- Downloads go only to the data dir: `$CLAUDE_PLUGIN_DATA` (persistent across plugin updates; a plugin copied from GitHub into the plugin cache would lose `.local/` on update), else `.local/` at the repository root. The script uses `Path(os.environ.get("CLAUDE_PLUGIN_DATA") or Path(__file__).resolve().parents[3] / ".local")`. Never write next to scripts or into the user's working folder.
+- Official APIs with the user's own key: from the environment, else from `<data>/secrets.env` (outside the repository, `chmod 600`, written by the user; agents never read, write or print it), never into the repository; without it the script exits 2 and the skill continues without that source. Approved: `kicad-footprint-create`, `kicad-symbol-create` → DigiKey Product Information API v4 (`digikey.py`, `DIGIKEY_CLIENT_ID`/`DIGIKEY_CLIENT_SECRET`).
+- Manufacturer files (datasheets, drawings, STEP) are downloaded with curl_cffi's Chrome TLS fingerprint when it is set up (team decision: Molex and Würth reject plain scripts; the SessionStart hook installs it in the background, `digikey.py setup --auto`), one file per request, one part per call; else urllib. Never solve a JavaScript challenge, CAPTCHA or login, and no bulk downloads: give the user the link.
+- Downloads go only to the data dir: the plugin's `${CLAUDE_PLUGIN_DATA}`, `~/.claude/plugins/data/foragents-0x12net` (persistent across plugin updates; anything inside the plugin folder is lost on update). Scripts run by hand, the tests and a skill outside the plugin use the same path, so there is one data dir per user. Claude Code gives `CLAUDE_PLUGIN_DATA` to hooks and substitutes `${CLAUDE_PLUGIN_DATA}` in SKILL.md, but never sets it for Bash commands. So every script takes `--data=<dir>` (the `_data_dir()` function: out of argv, into the environment for imported scripts and children; empty = the standard path), and every script command in a SKILL.md carries `--data="${CLAUDE_PLUGIN_DATA}"`; `tools/lint_skills.py` checks it. Never write next to scripts or into the user's working folder.
+- Dependencies a script needs on every run go into the data dir from the plugin's SessionStart hook (`digikey.py setup --auto`: silent, in the background, once a day at most after a failure), with the same `--data` as the skills.
 - Datasheets of parts in the task: no separate permission, with a size limit. Large data (databases, catalogs, archives): only with explicit permission; the script requires `--yes` and the skill's Rules forbid running it without permission.
 
 ## Checking changes

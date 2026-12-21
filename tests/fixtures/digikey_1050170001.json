@@ -1,0 +1,298 @@
+{
+ "query": "105017-0001",
+ "product": {
+  "Description": {
+   "ProductDescription": "CONN RCPT USB2.0 MICRO B SMD R/A",
+   "DetailedDescription": "USB - micro B USB 2.0 Receptacle Connector 5 Position Surface Mount, Right Angle; Through Hole"
+  },
+  "Manufacturer": {
+   "Id": 23,
+   "Name": "Molex"
+  },
+  "ManufacturerProductNumber": "1050170001",
+  "ProductUrl": "https://www.digikey.com/en/products/detail/molex/1050170001/2350832",
+  "DatasheetUrl": "https://www.molex.com/pdm_docs/sd/1050170001_sd.pdf",
+  "PhotoUrl": "https://mm.digikey.com/Volume0/opasdata/d220001/medias/images/631/1050170001.jpg",
+  "ProductVariations": [
+   {
+    "DigiKeyProductNumber": "WM1399TR-ND",
+    "PackageType": {
+     "Id": 1,
+     "Name": "Tape & Reel (TR)"
+    }
+   },
+   {
+    "DigiKeyProductNumber": "WM1399CT-ND",
+    "PackageType": {
+     "Id": 2,
+     "Name": "Cut Tape (CT)"
+    }
+   },
+   {
+    "DigiKeyProductNumber": "WM1399DKR-ND",
+    "PackageType": {
+     "Id": 243,
+     "Name": "Digi-Reel®"
+    }
+   }
+  ],
+  "QuantityAvailable": 50975,
+  "ProductStatus": {
+   "Id": 0,
+   "Status": "Active"
+  },
+  "BackOrderNotAllowed": false,
+  "NormallyStocking": true,
+  "Discontinued": false,
+  "EndOfLife": false,
+  "Ncnr": false,
+  "PrimaryVideoUrl": "",
+  "Parameters": [
+   {
+    "ParameterId": 28,
+    "ParameterText": "Connector Type",
+    "ParameterType": "String",
+    "ValueId": "418412",
+    "ValueText": "USB - micro B"
+   },
+   {
+    "ParameterId": 27,
+    "ParameterText": "Number of Contacts",
+    "ParameterType": "String",
+    "ValueId": "229001",
+    "ValueText": "5"
+   },
+   {
+    "ParameterId": 29,
+    "ParameterText": "Gender",
+    "ParameterType": "String",
+    "ValueId": "392960",
+    "ValueText": "Receptacle"
+   },
+   {
+    "ParameterId": 392,
+    "ParameterText": "Specifications",
+    "ParameterType": "String",
+    "ValueId": "418468",
+    "ValueText": "USB 2.0"
+   },
+   {
+    "ParameterId": 69,
+    "ParameterText": "Mounting Type",
+    "ParameterType": "String",
+    "ValueId": "409425",
+    "ValueText": "Surface Mount, Right Angle; Through Hole"
+   },
+   {
+    "ParameterId": 1061,
+    "ParameterText": "Mounting Feature",
+    "ParameterType": "String",
+    "ValueId": "356134",
+    "ValueText": "Horizontal"
+   },
+   {
+    "ParameterId": 589,
+    "ParameterText": "Termination",
+    "ParameterType": "String",
+    "ValueId": "405002",
+    "ValueText": "Solder"
+   },
+   {
+    "ParameterId": 5,
+    "ParameterText": "Features",
+    "ParameterType": "String",
+    "ValueId": "387229",
+    "ValueText": "Pick and Place, Solder Retention"
+   },
+   {
+    "ParameterId": 697,
+    "ParameterText": "Ingress Protection",
+    "ParameterType": "String",
+    "ValueId": "1",
+    "ValueText": "-"
+   },
+   {
+    "ParameterId": 252,
+    "ParameterText": "Operating Temperature",
+    "ParameterType": "String",
+    "ValueId": "181571",
+    "ValueText": "-30°C ~ 85°C"
+   },
+   {
+    "ParameterId": 2171,
+    "ParameterText": "Number of Ports",
+    "ParameterType": "Double",
+    "ValueId": "1",
+    "ValueText": "1"
+   },
+   {
+    "ParameterId": 66,
+    "ParameterText": "Current Rating (Amps)",
+    "ParameterType": "String",
+    "ValueId": "119819",
+    "ValueText": "1A, 1.8A"
+   },
+   {
+    "ParameterId": 14,
+    "ParameterText": "Voltage - Rated",
+    "ParameterType": "String",
+    "ValueId": "184645",
+    "ValueText": "30VAC"
+   },
+   {
+    "ParameterId": 1499,
+    "ParameterText": "Mating Cycles",
+    "ParameterType": "Double",
+    "ValueId": "10000",
+    "ValueText": "10000"
+   },
+   {
+    "ParameterId": 80,
+    "ParameterText": "Shielding",
+    "ParameterType": "String",
+    "ValueId": "402031",
+    "ValueText": "Shielded"
+   }
+  ],
+  "BaseProductNumber": {
+   "Id": 139529,
+   "Name": "105017"
+  },
+  "Category": {
+   "CategoryId": 20,
+   "ParentId": 0,
+   "Name": "Connectors, Interconnects",
+   "ProductCount": 0,
+   "NewProductCount": 0,
+   "ImageUrl": "https://mm.digikey.com/Volume0/opasdata/d220001/derivates/3/002/279/043/204507-1_tmb%2864x64%29.jpg",
+   "SeoDescription": "Connector and interconnect products facilitate the joining of electrical or fiber optic conductors & cables. An enormous variety of styles are available, to accommodate most any application; banana plugs for lab equipment, coaxial connectors for RF, modular plugs for network and phone systems, spade and ring terminals for connecting discrete wires to terminal blocks, terminal blocks, sockets for transistors and integrated circuits, standard AC power connectors, headphone plugs and jacks, high-voltage connectors, USB connectors, and many, many more.",
+   "ChildCategories": [
+    {
+     "CategoryId": 2032,
+     "ParentId": 20,
+     "Name": "USB, DVI, HDMI Connectors",
+     "ProductCount": 0,
+     "NewProductCount": 0,
+     "ImageUrl": "https://mm.digikey.com/Volume0/opasdata/d220001/derivates/3/200/290/048/0484050003_tmb.jpg",
+     "SeoDescription": "USB, DVI, and HDMI Connectors are devices most often used to provide a connection port between a computer and some other device for audio and video interface. The characteristics being connector type, number of contacts, gender, mounting type, current rating, and voltage rating. The connector types are DisplayPort, DMS-59, DVI- (A, D, or I), Firewire, HDMI (micro, mini), and USB (A, B, C, micro, mini).",
+     "ChildCategories": [
+      {
+       "CategoryId": 312,
+       "ParentId": 2032,
+       "Name": "USB, DVI, HDMI Connector Assemblies",
+       "ProductCount": 0,
+       "NewProductCount": 0,
+       "ImageUrl": "https://mm.digikey.com/Volume0/opasdata/d220001/derivates/3/200/290/060/0484060003_tmb.jpg",
+       "SeoDescription": "USB, DVI, and HDMI Connectors are devices most often used to provide a connection port between a computer and some other device for audio and video interface. The characteristics being connector type, number of contacts, gender, mounting type, current rating, and voltage rating. The connector types are DisplayPort, DMS-59, DVI- (A, D, or I), Firewire, HDMI (micro, mini), and USB (A, B, C, micro, mini).",
+       "ChildCategories": []
+      }
+     ]
+    }
+   ]
+  },
+  "ManufacturerLeadWeeks": "10",
+  "ManufacturerPublicQuantity": 42000,
+  "Series": {
+   "Id": 34234,
+   "Name": "105017"
+  },
+  "Classifications": {
+   "ReachStatus": "REACH Unaffected",
+   "RohsStatus": "ROHS3 Compliant",
+   "MoistureSensitivityLevel": "1  (Unlimited)",
+   "ExportControlClassNumber": "EAR99",
+   "HtsusCode": "8536.69.4040"
+  },
+  "OtherNames": [
+   "WM1399DKR",
+   "105017-0001",
+   "WM1399CT",
+   "WM1399TR",
+   "2266-1050170001-23"
+  ]
+ },
+ "media": [
+  {
+   "MediaType": "Datasheets",
+   "Title": "1050170001",
+   "Url": "https://www.molex.com/pdm_docs/sd/1050170001_sd.pdf"
+  },
+  {
+   "MediaType": "Product Photos",
+   "Title": "1050170001",
+   "SmallPhoto": "https://mm.digikey.com/Volume0/opasdata/d220001/derivates/1/010/189/056/1050170001_sml.jpg",
+   "Thumbnail": "https://mm.digikey.com/Volume0/opasdata/d220001/derivates/3/010/189/056/1050170001_tmb.jpg",
+   "Url": "https://mm.digikey.com/Volume0/opasdata/d220001/medias/images/631/1050170001.jpg"
+  },
+  {
+   "MediaType": "Other Related Documents",
+   "Title": "Product Specification",
+   "Url": "https://www.molex.com/content/dam/molex/molex-dot-com/products/automated/en-us/productspecificationpdf/105/105017/PS-105017-001-001.pdf"
+  },
+  {
+   "MediaType": "Environmental Information",
+   "Title": "1050170001 RoHS Cert of Compliance",
+   "Url": "https://www.molex.com/datasheets/rohspdf/1050170001_rohs.pdf"
+  },
+  {
+   "MediaType": "Featured Product",
+   "Title": "Micro-USB Connectors",
+   "Url": "https://www.digikey.com/product-highlight/m/molex/micro-usb-connectors"
+  },
+  {
+   "MediaType": "Featured Product",
+   "Title": "USB Connectors",
+   "Url": "https://www.digikey.com/product-highlight/m/molex/usb-connectors"
+  },
+  {
+   "MediaType": "Featured Product",
+   "Title": "HDMI Connectors and Cable Assemblies",
+   "Url": "https://www.digikey.com/product-highlight/m/molex-connector/high-definition-multimedia-interface-connectors"
+  },
+  {
+   "MediaType": "Featured Product",
+   "Title": "USB Cable Assemblies, Connectors, and Kits",
+   "Url": "https://www.digikey.com/product-highlight/m/molex-connector/usb-cable-assemblies-connectors-kits"
+  },
+  {
+   "MediaType": "CAD Models",
+   "Title": "1050170001 STP",
+   "Url": "https://www.molex.com/content/dam/molex/molex-dot-com/products/automated/en-us/3dcadmodels/105/105017/1050170001_stp.zip"
+  },
+  {
+   "MediaType": "CAD Models",
+   "Title": "1050170001 by TraceParts",
+   "Url": "https://www.traceparts.com/els/digikey/goto?Product=90-09042024-035619&SelectionPath=1|1|"
+  },
+  {
+   "MediaType": "PCN Assembly/Origin",
+   "Title": "Mult Devs Cancel Alternative Supplier 01/Jun/2021",
+   "Url": "https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/4884/PCN510379_retraction.pdf"
+  },
+  {
+   "MediaType": "EDA Models",
+   "Title": "105017-0001 by SnapEDA",
+   "Url": "https://www.snapeda.com/parts/105017-0001/Molex/view-part/?ref=digikey"
+  },
+  {
+   "MediaType": "EDA Models",
+   "Title": "1050170001 by Ultra Librarian",
+   "Url": "https://app.ultralibrarian.com/details/2518249D-1DAC-11E9-AB3A-0A3560A4CCCC/Molex-Connector-Corporation/1050170001?ref=digikey"
+  },
+  {
+   "MediaType": "3D Drawings",
+   "Title": "1050170001 3D Drawing",
+   "Url": "https://www.molex.com/content/dam/molex/molex-dot-com/products/automated/en-us/3dcadmodelspdf/105/105017/1050170001.pdf"
+  },
+  {
+   "MediaType": "360 Product Photos",
+   "Title": "1050170001",
+   "Url": "https://media.digikey.com/360images/Molex/WM1399CT-ND/HTML5Viewer.html"
+  },
+  {
+   "MediaType": "Product Drawings",
+   "Title": "1050170001 Product Drawing",
+   "Url": "https://www.molex.com/content/dam/molex/molex-dot-com/products/automated/en-us/salesdrawingpdf/105/105017/1050170001_sd.pdf"
+  }
+ ]
+}

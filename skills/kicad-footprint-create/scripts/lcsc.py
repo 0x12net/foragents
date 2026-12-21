@@ -28,8 +28,25 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-DATA = Path(os.environ.get("CLAUDE_PLUGIN_DATA")
-           or Path(__file__).resolve().parents[3] / ".local")
+
+def _data_dir():
+    """--data=<dir> anywhere in argv (SKILL.md passes ${CLAUDE_PLUGIN_DATA}: Bash commands never get it as a
+    variable), else $CLAUDE_PLUGIN_DATA, else the plugin's standard data dir, the same path Claude Code
+    gives the plugin (scripts run by hand, tests, a skill outside the plugin). Taken out of argv and put
+    into the environment, so scripts imported later (klt) and child processes use the same dir."""
+    for i, arg in enumerate(sys.argv[1:], 1):
+        if arg.startswith("--data="):
+            del sys.argv[i]
+            if arg[7:]:  # empty: the skill runs outside a plugin, ${CLAUDE_PLUGIN_DATA} expanded to ""
+                os.environ["CLAUDE_PLUGIN_DATA"] = arg[7:]
+            break
+    if os.environ.get("CLAUDE_PLUGIN_DATA"):
+        return Path(os.environ["CLAUDE_PLUGIN_DATA"])
+    config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    return config / "plugins" / "data" / "foragents-0x12net"  # <plugin>-<marketplace>: plugin.json, marketplace.json
+
+
+DATA = _data_dir()
 API = "https://easyeda.com/api/products/{code}/components?version=6.4.19.5"
 STEP_URL = "https://modules.easyeda.com/qAxj6KHrDKw4blvCG8QJPs7Y/{uuid}"
 UA = "Mozilla/5.0 (X11; Linux x86_64) foragents"

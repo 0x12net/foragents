@@ -37,6 +37,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       FORAGENTS_REQUIRE_KLT: "1"  # a missing setup fails the tests instead of skipping them
+      CLAUDE_PLUGIN_DATA: ${{ github.workspace }}/.ci-data  # the scripts' data dir, cached below
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -45,7 +46,7 @@ jobs:
       - name: Cache kicad-library-tools and venv
         uses: actions/cache@v4
         with:
-          path: .local  # default data dir of a checkout
+          path: .ci-data
           key: klt-${{ hashFiles('shared/klt.py') }}
       - name: Set up kicad-library-tools (pinned commit, ~30 MB)
         run: python skills/kicad-symbol-create/scripts/klt.py setup --yes

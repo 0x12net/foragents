@@ -10,7 +10,7 @@ Schematic symbols from a datasheet pin table with the official KiCad generator, 
 
 ## Terms
 
-- **`<data>`**: `$CLAUDE_PLUGIN_DATA`, else the foragents `.local/`; `klt.py status` prints it.
+- **`<data>`**: the plugin's data dir, which survives plugin updates: every script call carries `--data="${CLAUDE_PLUGIN_DATA}"` as written in Tools, because Bash commands do not get it otherwise; without it, the same standard path `~/.claude/plugins/data/foragents-0x12net`. `klt.py status` prints it.
 - **Pin table**: CSV, metadata + one row per pad: [pin-table.md](references/pin-table.md).
 - **Pin stack**: same-name pads as separate pins at one position: the lowest number visible, the others hidden (KLC S4.3). Hidden pins of a `power_in`/`power_out` stack are `passive`: a hidden `power_in` joins the global net of its name (KLC S4.4, S4.6). `gen` makes them; KiCad 10 native stacks (`[4,5]`) are not used.
 
@@ -22,7 +22,7 @@ Schematic symbols from a datasheet pin table with the official KiCad generator, 
 2. **Confirm before generating**: the table (number, name, type, side, unit, page). Over ~60 pins: a summary (per unit: counts by type and side, groups, stacks, pins typed unlike their group), then the renders confirmed before `install`.
 3. **Generator only**: change the CSV and regenerate; never edit the `.kicad_sym`, so the CSV stays the source.
 4. **The owner decides placement**: ask for the target `.kicad_sym`, never choose it. `--replace` only with consent.
-5. **Large downloads only with consent**: `setup --yes` (~30 MB), only after the user explicitly allowed it.
+5. **Large downloads only with consent**: `setup --yes` (~30 MB), only after the user explicitly allowed it. Not `digikey.py setup`: the plugin hook installs curl_cffi, so run it when the hook could not.
 6. **Galvanic isolation**: a dashed line between the domains; the generator cannot draw it: tell the user to add it in the Symbol Editor.
 
 ### Result
@@ -46,21 +46,26 @@ Schematic symbols from a datasheet pin table with the official KiCad generator, 
 ## Tools
 
 ```sh
-python3 ${CLAUDE_SKILL_DIR}/scripts/klt.py status        # data dir, tools, kicad-cli, libraries
-python3 ${CLAUDE_SKILL_DIR}/scripts/klt.py setup --yes   # rule Large downloads only with consent
-python3 ${CLAUDE_SKILL_DIR}/scripts/sym.py find 'TPS6213' [--lib 'Regulator_*'] [--pins 17] [--project DIR]
-python3 ${CLAUDE_SKILL_DIR}/scripts/sym.py show Regulator_Switching:TPS62130
-python3 ${CLAUDE_SKILL_DIR}/scripts/sym.py verify <part>.csv --pins 17   # pads incl. EP; exit 1 on errors
-python3 ${CLAUDE_SKILL_DIR}/scripts/sym.py gen <part>.csv                # -> <data>/kicad-lib/sym/<name>.kicad_sym
-python3 ${CLAUDE_SKILL_DIR}/scripts/sym.py check <file>.kicad_sym [-c <name>] [--fp-lib <dir>/<nick>.pretty]   # KLC + PNG per unit; --fp-lib: FP library not in the KiCad tables
-python3 ${CLAUDE_SKILL_DIR}/scripts/sym.py install <file>.kicad_sym --to <path>/<library>.kicad_sym [--replace]
-python3 ${CLAUDE_SKILL_DIR}/scripts/lcsc.py sym C2040                         # EasyEDA symbol pins: number, name, type
-python3 ${CLAUDE_SKILL_DIR}/scripts/lcsc.py sym C2040 --compare <part>.csv     # or <file>.kicad_sym [-c NAME], LIB:NAME; exit 1 on differences
+python3 ${CLAUDE_SKILL_DIR}/scripts/klt.py --data="${CLAUDE_PLUGIN_DATA}" status        # data dir, tools, kicad-cli, libraries
+python3 ${CLAUDE_SKILL_DIR}/scripts/klt.py --data="${CLAUDE_PLUGIN_DATA}" setup --yes   # rule Large downloads only with consent
+python3 ${CLAUDE_SKILL_DIR}/scripts/sym.py --data="${CLAUDE_PLUGIN_DATA}" find 'TPS6213' [--lib 'Regulator_*'] [--pins 17] [--project DIR]
+python3 ${CLAUDE_SKILL_DIR}/scripts/sym.py --data="${CLAUDE_PLUGIN_DATA}" show Regulator_Switching:TPS62130
+python3 ${CLAUDE_SKILL_DIR}/scripts/sym.py --data="${CLAUDE_PLUGIN_DATA}" verify <part>.csv --pins 17   # pads incl. EP; exit 1 on errors
+python3 ${CLAUDE_SKILL_DIR}/scripts/sym.py --data="${CLAUDE_PLUGIN_DATA}" gen <part>.csv                # -> <data>/kicad-lib/sym/<name>.kicad_sym
+python3 ${CLAUDE_SKILL_DIR}/scripts/sym.py --data="${CLAUDE_PLUGIN_DATA}" check <file>.kicad_sym [-c <name>] [--fp-lib <dir>/<nick>.pretty]   # KLC + PNG per unit; --fp-lib: FP library not in the KiCad tables
+python3 ${CLAUDE_SKILL_DIR}/scripts/sym.py --data="${CLAUDE_PLUGIN_DATA}" install <file>.kicad_sym --to <path>/<library>.kicad_sym [--replace]
+python3 ${CLAUDE_SKILL_DIR}/scripts/lcsc.py --data="${CLAUDE_PLUGIN_DATA}" sym C2040                         # EasyEDA symbol pins: number, name, type
+python3 ${CLAUDE_SKILL_DIR}/scripts/lcsc.py --data="${CLAUDE_PLUGIN_DATA}" sym C2040 --compare <part>.csv     # or <file>.kicad_sym [-c NAME], LIB:NAME; exit 1 on differences
+python3 ${CLAUDE_SKILL_DIR}/scripts/digikey.py --data="${CLAUDE_PLUGIN_DATA}" part <MPN>             # exact part, status, package, parameters, datasheet, EDA links
+python3 ${CLAUDE_SKILL_DIR}/scripts/digikey.py --data="${CLAUDE_PLUGIN_DATA}" docs <MPN>             # datasheet (PDF) -> <data>/datasheets/<MPN>/
+python3 ${CLAUDE_SKILL_DIR}/scripts/digikey.py --data="${CLAUDE_PLUGIN_DATA}" setup --yes           # curl_cffi into <data>/net-venv; the plugin hook does it at session start
 ```
 
 `lcsc.py`: stdlib, network: easyeda.com (part record, cached in `<data>/lcsc/`). No network or no EasyEDA data: exit 2, continue from the datasheet.
 
-`find`, `show`, `verify`, `lcsc.py` need no setup. Fix `verify` warnings or tell the user why they stay.
+`digikey.py`: stdlib, network: api.digikey.com (cached in `<data>/digikey/`), the manufacturer's site for `docs`/`model`. Needs `DIGIKEY_CLIENT_ID`/`DIGIKEY_CLIENT_SECRET` (the user's own DigiKey API app) in the environment or in `<data>/secrets.env`, which the user writes; never read, write or print that file; without them exit 2: continue with LCSC and the datasheet. Exit 1: several parts (give the full MPN) or a file not downloadable. Files go through curl_cffi once `setup` is done (Molex, Würth reject plain scripts); `the site rejects scripts` without it: run `setup --yes` or give the link; a JavaScript check, login or 404: give the user the link.
+
+`find`, `show`, `verify`, `lcsc.py`, `digikey.py` need no setup. Fix `verify` warnings or tell the user why they stay.
 
 > [!WARNING]
 > - `check` exits 1 on warnings too.
@@ -70,7 +75,7 @@ python3 ${CLAUDE_SKILL_DIR}/scripts/lcsc.py sym C2040 --compare <part>.csv     #
 
 ## Workflow
 
-1. **Identify** the orderable parts and packages (which share a symbol, which FP), and the pin-table and pinout pages.
+1. **Identify** the orderable parts and packages (which share a symbol, which FP), and the pin-table and pinout pages. Part with an MPN: `digikey.py part` (package, status, `Base` part shared by variants), `docs` for the datasheet; a `WARNING: status` goes to the user first.
 2. **Search** with `find` (part number and family, suffixes stripped) and `show` (rule **Reuse first**). On a match, answer `LIB:NAME` and stop.
 3. **Footprint** exists (rule **Fields**). Missing, or a whole new part was asked for: kicad-footprint-create first, then continue here.
 4. **Ask** for the target library (rule **The owner decides placement**), unless given (a whole part: asked with the footprint library).

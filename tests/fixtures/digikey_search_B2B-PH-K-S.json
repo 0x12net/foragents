@@ -1,0 +1,51 @@
+{
+ "Products": [
+  {
+   "ManufacturerProductNumber": "B2B-PH-K-S",
+   "Manufacturer": {
+    "Id": 455,
+    "Name": "JST Sales America Inc."
+   },
+   "Description": {
+    "ProductDescription": "CONN HEADER VERT 2POS 2MM",
+    "DetailedDescription": "Connector Header Through Hole 2 position 0.079\" (2.00mm)"
+   },
+   "ProductStatus": {
+    "Id": 0,
+    "Status": "Active"
+   }
+  },
+  {
+   "ManufacturerProductNumber": "B2B-PH-K-S-GW(PP)",
+   "Manufacturer": {
+    "Id": 455,
+    "Name": "JST Sales America Inc."
+   },
+   "Description": {
+    "ProductDescription": "PH HEADER",
+    "DetailedDescription": "Connector Header Through Hole 2 position 0.079\" (2.00mm)"
+   },
+   "ProductStatus": {
+    "Id": 0,
+    "Status": "Active"
+   }
+  }
+ ],
+ "ExactMatches": [
+  {
+   "ManufacturerProductNumber": "B2B-PH-K-S",
+   "Manufacturer": {
+    "Id": 455,
+    "Name": "JST Sales America Inc."
+   },
+   "Description": {
+    "ProductDescription": "CONN HEADER VERT 2POS 2MM",
+    "DetailedDescription": "Connector Header Through Hole 2 position 0.079\" (2.00mm)"
+   },
+   "ProductStatus": {
+    "Id": 0,
+    "Status": "Active"
+   }
+  }
+ ]
+}

@@ -10,7 +10,7 @@ KiCad 10 from the command line: ERC/DRC, connectivity diff, renders and exports,
 
 ## Terms
 
-- **`<data>`**: `$CLAUDE_PLUGIN_DATA`, else the foragents `.local/`.
+- **`<data>`**: the plugin's data dir, which survives plugin updates: every script call carries `--data="${CLAUDE_PLUGIN_DATA}"` as written in Tools, because Bash commands do not get it otherwise; without it, the same standard path `~/.claude/plugins/data/foragents-0x12net`.
 - **DRC rules**: board setup + `<project>.kicad_dru`.
 - **Schematic parity**: DRC section comparing board and schematic; only with `--schematic-parity`.
 - **Ignored check**: severity `ignore` in the project; never reported, listed as `ignored_checks`. To review one (the template ignores `silk_*`), run DRC on a copy in `<data>` with that severity set to `error`.
@@ -38,15 +38,15 @@ KiCad 10 from the command line: ERC/DRC, connectivity diff, renders and exports,
 `scripts/kicad.py` finds kicad-cli (`$KICAD_CLI`, `PATH`, macOS/Windows dirs, flatpak `org.kicad.KiCad`); always call kicad-cli through it.
 
 ```sh
-python3 ${CLAUDE_SKILL_DIR}/scripts/kicad.py which                     # command + version
+python3 ${CLAUDE_SKILL_DIR}/scripts/kicad.py --data="${CLAUDE_PLUGIN_DATA}" which                     # command + version
 # ERC + DRC with parity, all severities; PATH: dir, .kicad_pro/.kicad_sch/.kicad_pcb (main.* preferred)
-python3 ${CLAUDE_SKILL_DIR}/scripts/kicad.py check hardware [--drc] [--refill-zones]
+python3 ${CLAUDE_SKILL_DIR}/scripts/kicad.py --data="${CLAUDE_PLUGIN_DATA}" check hardware [--drc] [--refill-zones]
 # Every item of one type with refs and positions; raw reports only through this (hundreds of KB)
-python3 ${CLAUDE_SKILL_DIR}/scripts/kicad.py summary <data>/kicad/hardware/erc.json --type pin_not_driven
+python3 ${CLAUDE_SKILL_DIR}/scripts/kicad.py --data="${CLAUDE_PLUGIN_DATA}" summary <data>/kicad/hardware/erc.json --type pin_not_driven
 # Connectivity of two schematics (.net or project), net names ignored; renames OLD=NEW, OLD.PIN=NEW.PIN apply to A
-python3 ${CLAUDE_SKILL_DIR}/scripts/kicad.py netdiff <data>/kicad/before.net hardware HDMI1=J1 HDMI1.20=J1.SH
+python3 ${CLAUDE_SKILL_DIR}/scripts/kicad.py --data="${CLAUDE_PLUGIN_DATA}" netdiff <data>/kicad/before.net hardware HDMI1=J1 HDMI1.20=J1.SH
 # Any read-only kicad-cli command; --quiet drops stdout
-python3 ${CLAUDE_SKILL_DIR}/scripts/kicad.py cli pcb export stats --format json -o <out>/stats.json hardware/main.kicad_pcb
+python3 ${CLAUDE_SKILL_DIR}/scripts/kicad.py --data="${CLAUDE_PLUGIN_DATA}" cli pcb export stats --format json -o <out>/stats.json hardware/main.kicad_pcb
 ```
 
 - `check`: exit `0` no errors, `1` errors, parity not checked or `.kicad_dru` not loaded, `3` kicad-cli failed; report paths on `--- ` lines. `NOTE: open in KiCad now` (lock files): the GUI holds those files (kicad-project, rule **Close before editing**).
@@ -112,9 +112,9 @@ For board edits kicad-cli cannot do (replace footprints, move items), only on th
 **Local build** (check before a release, or on request; rule **Production files only after a clean check**): `scripts/fab.py`, a port of the team CI ([kici](https://github.com/0x12net/kici) `kicadRelease.sh`): same files, names, settings; version = short commit hash.
 
 ```sh
-python3 ${CLAUDE_SKILL_DIR}/scripts/fab.py <repo> --all
+python3 ${CLAUDE_SKILL_DIR}/scripts/fab.py --data="${CLAUDE_PLUGIN_DATA}" <repo> --all
 # -s sch pdf, -p board pdf, -d step, -g gerber+drill zips, -c placement csv, -a assembly pdf, -b BOM, -i iBOM, -l legend pdf
-python3 ${CLAUDE_SKILL_DIR}/scripts/fab.py <repo> -g -c --commit 1a2b3c4
+python3 ${CLAUDE_SKILL_DIR}/scripts/fab.py --data="${CLAUDE_PLUGIN_DATA}" <repo> -g -c --commit 1a2b3c4
 ```
 
 - Built from `git archive <commit>`: uncommitted changes are **not** included (the script warns).

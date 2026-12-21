@@ -23,8 +23,25 @@ import subprocess
 import sys
 from pathlib import Path
 
-DATA = Path(os.environ.get("CLAUDE_PLUGIN_DATA")
-           or Path(__file__).resolve().parents[3] / ".local")
+
+def _data_dir():
+    """--data=<dir> anywhere in argv (SKILL.md passes ${CLAUDE_PLUGIN_DATA}: Bash commands never get it as a
+    variable), else $CLAUDE_PLUGIN_DATA, else the plugin's standard data dir, the same path Claude Code
+    gives the plugin (scripts run by hand, tests, a skill outside the plugin). Taken out of argv and put
+    into the environment, so scripts imported later (klt) and child processes use the same dir."""
+    for i, arg in enumerate(sys.argv[1:], 1):
+        if arg.startswith("--data="):
+            del sys.argv[i]
+            if arg[7:]:  # empty: the skill runs outside a plugin, ${CLAUDE_PLUGIN_DATA} expanded to ""
+                os.environ["CLAUDE_PLUGIN_DATA"] = arg[7:]
+            break
+    if os.environ.get("CLAUDE_PLUGIN_DATA"):
+        return Path(os.environ["CLAUDE_PLUGIN_DATA"])
+    config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    return config / "plugins" / "data" / "foragents-0x12net"  # <plugin>-<marketplace>: plugin.json, marketplace.json
+
+
+DATA = _data_dir()
 KLT_URL = "https://gitlab.com/kicad/libraries/kicad-library-tools.git"
 KLT_COMMIT = "5d921087f483d1523fe1995bcd16a40d4e426a62"  # verified 2026-12-13 with KiCad 10.0.8
 KLT = DATA / "kicad-library-tools"
@@ -271,7 +288,7 @@ def main():
     print(f"generator venv: {VENV if ok else ('not installed' if not venv_python() else 'BROKEN (other clone): setup --yes')}")
     print(f"3D models (CadQuery): {cq or 'not installed (setup --3d --yes, ~1.7 GB)'}")
     print(f"kicad-cli: {' '.join(find_cli()[0])}")
-    print(f"data dir: {DATA}  (CLAUDE_PLUGIN_DATA, else <foragents>/.local)")
+    print(f"data dir: {DATA}  (--data=, else CLAUDE_PLUGIN_DATA, else the plugin's standard data dir)")
     print(f"output dir: {OUT}")
     for kind in ("footprints", "symbols"):
         libs = libraries(kind, a.project)

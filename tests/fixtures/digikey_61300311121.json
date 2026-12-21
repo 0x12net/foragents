@@ -1,0 +1,366 @@
+{
+ "query": "61300311121",
+ "product": {
+  "Description": {
+   "ProductDescription": "CONN HEADER VERT 3POS 2.54MM",
+   "DetailedDescription": "Connector Header Through Hole 3 position 0.100\" (2.54mm)"
+  },
+  "Manufacturer": {
+   "Id": 732,
+   "Name": "Würth Elektronik"
+  },
+  "ManufacturerProductNumber": "61300311121",
+  "ProductUrl": "https://www.digikey.com/en/products/detail/würth-elektronik/61300311121/4846825",
+  "DatasheetUrl": "https://www.we-online.com/components/products/datasheet/61300311121.pdf",
+  "PhotoUrl": "https://mm.digikey.com/Volume0/opasdata/d220001/medias/images/1006/61300311121.JPG",
+  "ProductVariations": [
+   {
+    "DigiKeyProductNumber": "732-5316-ND",
+    "PackageType": {
+     "Id": 62,
+     "Name": "Bag"
+    }
+   }
+  ],
+  "QuantityAvailable": 182794,
+  "ProductStatus": {
+   "Id": 0,
+   "Status": "Active"
+  },
+  "BackOrderNotAllowed": false,
+  "NormallyStocking": true,
+  "Discontinued": false,
+  "EndOfLife": false,
+  "Ncnr": false,
+  "PrimaryVideoUrl": "https://www.digikey.com/api/videos/videoplayer/smallplayer/5335790906001",
+  "Parameters": [
+   {
+    "ParameterId": 28,
+    "ParameterText": "Connector Type",
+    "ParameterType": "String",
+    "ValueId": "353507",
+    "ValueText": "Header"
+   },
+   {
+    "ParameterId": 512,
+    "ParameterText": "Contact Type",
+    "ParameterType": "String",
+    "ValueId": "371353",
+    "ValueText": "Male Pin"
+   },
+   {
+    "ParameterId": 1790,
+    "ParameterText": "Pitch - Mating",
+    "ParameterType": "String",
+    "ValueId": "9726",
+    "ValueText": "0.100\" (2.54mm)"
+   },
+   {
+    "ParameterId": 88,
+    "ParameterText": "Number of Positions",
+    "ParameterType": "String",
+    "ValueId": "169295",
+    "ValueText": "3"
+   },
+   {
+    "ParameterId": 90,
+    "ParameterText": "Number of Rows",
+    "ParameterType": "String",
+    "ValueId": "39665",
+    "ValueText": "1"
+   },
+   {
+    "ParameterId": 2024,
+    "ParameterText": "Row Spacing - Mating",
+    "ParameterType": "String",
+    "ValueId": "1",
+    "ValueText": "-"
+   },
+   {
+    "ParameterId": 564,
+    "ParameterText": "Number of Positions Loaded",
+    "ParameterType": "String",
+    "ValueId": "312745",
+    "ValueText": "All"
+   },
+   {
+    "ParameterId": 91,
+    "ParameterText": "Style",
+    "ParameterType": "String",
+    "ValueId": "321618",
+    "ValueText": "Board to Board or Cable"
+   },
+   {
+    "ParameterId": 2021,
+    "ParameterText": "Shrouding",
+    "ParameterType": "String",
+    "ValueId": "417859",
+    "ValueText": "Unshrouded"
+   },
+   {
+    "ParameterId": 69,
+    "ParameterText": "Mounting Type",
+    "ParameterType": "String",
+    "ValueId": "411897",
+    "ValueText": "Through Hole"
+   },
+   {
+    "ParameterId": 589,
+    "ParameterText": "Termination",
+    "ParameterType": "String",
+    "ValueId": "405002",
+    "ValueText": "Solder"
+   },
+   {
+    "ParameterId": 518,
+    "ParameterText": "Fastening Type",
+    "ParameterType": "String",
+    "ValueId": "390971",
+    "ValueText": "Push-Pull"
+   },
+   {
+    "ParameterId": 2025,
+    "ParameterText": "Contact Length - Mating",
+    "ParameterType": "String",
+    "ValueId": "15346",
+    "ValueText": "0.236\" (6.00mm)"
+   },
+   {
+    "ParameterId": 2012,
+    "ParameterText": "Contact Length - Post",
+    "ParameterType": "String",
+    "ValueId": "10308",
+    "ValueText": "0.118\" (3.00mm)"
+   },
+   {
+    "ParameterId": 2022,
+    "ParameterText": "Overall Contact Length",
+    "ParameterType": "String",
+    "ValueId": "23766",
+    "ValueText": "0.454\" (11.54mm)"
+   },
+   {
+    "ParameterId": 2018,
+    "ParameterText": "Insulation Height",
+    "ParameterType": "String",
+    "ValueId": "9726",
+    "ValueText": "0.100\" (2.54mm)"
+   },
+   {
+    "ParameterId": 2011,
+    "ParameterText": "Contact Shape",
+    "ParameterType": "String",
+    "ValueId": "406666",
+    "ValueText": "Square"
+   },
+   {
+    "ParameterId": 1791,
+    "ParameterText": "Contact Finish - Mating",
+    "ParameterType": "String",
+    "ValueId": "350796",
+    "ValueText": "Gold"
+   },
+   {
+    "ParameterId": 1792,
+    "ParameterText": "Contact Finish Thickness - Mating",
+    "ParameterType": "String",
+    "ValueId": "1",
+    "ValueText": "-"
+   },
+   {
+    "ParameterId": 1795,
+    "ParameterText": "Contact Finish - Post",
+    "ParameterType": "String",
+    "ValueId": "1",
+    "ValueText": "-"
+   },
+   {
+    "ParameterId": 1084,
+    "ParameterText": "Contact Material",
+    "ParameterType": "String",
+    "ValueId": "333922",
+    "ValueText": "Copper Alloy"
+   },
+   {
+    "ParameterId": 2023,
+    "ParameterText": "Insulation Material",
+    "ParameterType": "String",
+    "ValueId": "388424",
+    "ValueText": "Polyamide (PA6T), Nylon 6T"
+   },
+   {
+    "ParameterId": 5,
+    "ParameterText": "Features",
+    "ParameterType": "String",
+    "ValueId": "1",
+    "ValueText": "-"
+   },
+   {
+    "ParameterId": 252,
+    "ParameterText": "Operating Temperature",
+    "ParameterType": "String",
+    "ValueId": "212434",
+    "ValueText": "-40°C ~ 105°C"
+   },
+   {
+    "ParameterId": 697,
+    "ParameterText": "Ingress Protection",
+    "ParameterType": "String",
+    "ValueId": "1",
+    "ValueText": "-"
+   },
+   {
+    "ParameterId": 903,
+    "ParameterText": "Material Flammability Rating",
+    "ParameterType": "String",
+    "ValueId": "417627",
+    "ValueText": "UL94 V-0"
+   },
+   {
+    "ParameterId": 1693,
+    "ParameterText": "Insulation Color",
+    "ParameterType": "String",
+    "ValueId": "319929",
+    "ValueText": "Black"
+   },
+   {
+    "ParameterId": 66,
+    "ParameterText": "Current Rating (Amps)",
+    "ParameterType": "String",
+    "ValueId": "201594",
+    "ValueText": "3A"
+   },
+   {
+    "ParameterId": 63,
+    "ParameterText": "Voltage Rating",
+    "ParameterType": "String",
+    "ValueId": "157291",
+    "ValueText": "250V"
+   }
+  ],
+  "BaseProductNumber": {},
+  "Category": {
+   "CategoryId": 20,
+   "ParentId": 0,
+   "Name": "Connectors, Interconnects",
+   "ProductCount": 0,
+   "NewProductCount": 0,
+   "ImageUrl": "https://mm.digikey.com/Volume0/opasdata/d220001/derivates/3/002/279/043/204507-1_tmb%2864x64%29.jpg",
+   "SeoDescription": "Connector and interconnect products facilitate the joining of electrical or fiber optic conductors & cables. An enormous variety of styles are available, to accommodate most any application; banana plugs for lab equipment, coaxial connectors for RF, modular plugs for network and phone systems, spade and ring terminals for connecting discrete wires to terminal blocks, terminal blocks, sockets for transistors and integrated circuits, standard AC power connectors, headphone plugs and jacks, high-voltage connectors, USB connectors, and many, many more.",
+   "ChildCategories": [
+    {
+     "CategoryId": 2027,
+     "ParentId": 20,
+     "Name": "Rectangular Connectors",
+     "ProductCount": 0,
+     "NewProductCount": 0,
+     "ImageUrl": "https://mm.digikey.com/Volume0/opasdata/d220001/derivates/3/002/244/550/C-Grid-III-90131%282-POS%29tin_tmb%2864x64%29.jpg",
+     "SeoDescription": "Rectangular Connectors include a wide variety of connector solutions for power, data, and signal applications. As the name implies, they are rectangular in shape and can provide ease to the design process. Many of the most commonly found connectors and connector accessories fall into this category.",
+     "ChildCategories": [
+      {
+       "CategoryId": 314,
+       "ParentId": 2027,
+       "Name": "Headers, Male Pins",
+       "ProductCount": 0,
+       "NewProductCount": 0,
+       "ImageUrl": "https://mm.digikey.com/Volume0/opasdata/d220001/derivates/3/300/507/986/45212-600230_tmb.jpg",
+       "SeoDescription": "This type of header contains male pins within a plastic base and is meant to be mated with a rectangular cable connector or a female socket header for board-to-board connection. These come in a variety of position and pitch options, with some having a breakaway option to manually change position count with ease. Some are shrouded with 1 to 4 walls or unshrouded. Mounting types include panel mount, board edge, stacking, surface mount, and through-hole.",
+       "ChildCategories": []
+      }
+     ]
+    }
+   ]
+  },
+  "ManufacturerLeadWeeks": "16",
+  "ManufacturerPublicQuantity": 0,
+  "Series": {
+   "Id": 26829,
+   "Name": "WR-PHD"
+  },
+  "Classifications": {
+   "ReachStatus": "REACH Unaffected",
+   "RohsStatus": "ROHS3 Compliant",
+   "MoistureSensitivityLevel": "Not Applicable",
+   "ExportControlClassNumber": "EAR99",
+   "HtsusCode": "8536.69.4040"
+  },
+  "OtherNames": [
+   "732-5316",
+   "3937-61300311121"
+  ]
+ },
+ "media": [
+  {
+   "MediaType": "Datasheets",
+   "Title": "61300311121",
+   "Url": "https://www.we-online.com/components/products/datasheet/61300311121.pdf"
+  },
+  {
+   "MediaType": "Product Photos",
+   "Title": "61300311121",
+   "SmallPhoto": "https://mm.digikey.com/Volume0/opasdata/d220001/derivates/1/002/296/639/61300311121_sml%28200x200%29.jpg",
+   "Thumbnail": "https://mm.digikey.com/Volume0/opasdata/d220001/derivates/3/002/296/639/61300311121_tmb%2864x64%29.jpg",
+   "Url": "https://mm.digikey.com/Volume0/opasdata/d220001/derivates/6/002/296/639/61300311121_web%28640x640%29.jpg"
+  },
+  {
+   "MediaType": "Video File",
+   "Title": "@askLorandt explains: Starting the Energy Harvesting Solution to Go",
+   "Url": "https://www.digikey.com/api/videos/videoplayer/smallplayer/5335790906001"
+  },
+  {
+   "MediaType": "Environmental Information",
+   "Title": "RoHS Cert",
+   "Url": "https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/744/Certificate_of_Compliance_ROHS.pdf"
+  },
+  {
+   "MediaType": "Featured Product",
+   "Title": "WR-PHD Series Pin and Socket Headers",
+   "Url": "https://www.digikey.com/product-highlight/w/wurth-electronics/wr-phd-series-pin-and-socket-headers"
+  },
+  {
+   "MediaType": "Featured Product",
+   "Title": "USB Type-C® Development Kit",
+   "Url": "https://www.digikey.com/product-highlight/s/stmicroelectronics/usb-type-c-development-kit"
+  },
+  {
+   "MediaType": "CAD Models",
+   "Title": "61300311121.stp",
+   "Url": "https://www.we-online.de/katalog/download/61300311121_Download_STP_61300311121_rev1.stp"
+  },
+  {
+   "MediaType": "CAD Models",
+   "Title": "61300311121.igs",
+   "Url": "https://www.we-online.de/katalog/download/61300311121_Download_IGES_61300311121_rev1.iges"
+  },
+  {
+   "MediaType": "CAD Models",
+   "Title": "61300311121 by TraceParts",
+   "Url": "https://www.traceparts.com/els/digikey/goto?Product=90-14012022-056150&SelectionPath=17|17|17|17|17|17|17|17|17|17|17|17|17|17|17|17|17|17|17|17|17|17|17|17|"
+  },
+  {
+   "MediaType": "PCN Design/Specification",
+   "Title": "6130yy11121 Datasheet Correction 08/Dec/2022",
+   "Url": "https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/4884/PCN_ConPSHD_20230108.pdf"
+  },
+  {
+   "MediaType": "PCN Design/Specification",
+   "Title": "Plastic Housing Update 11/Mar/2015",
+   "Url": "https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/2489/ConPSHD_150225_plastic%20change.pdf"
+  },
+  {
+   "MediaType": "PCN Other",
+   "Title": "Mult Devices Label 22/Dec/2021",
+   "Url": "https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/4884/PCN_Label_20220317_22-Dec-2021.pdf"
+  },
+  {
+   "MediaType": "EDA Models",
+   "Title": "61300311121 by SnapEDA",
+   "Url": "https://www.snapeda.com/parts/61300311121/Würth%20Elektronik/view-part/?ref=digikey"
+  },
+  {
+   "MediaType": "3D Drawings",
+   "Title": "61300311121.pdf",
+   "Url": "https://katalog.we-online.com/em/download/3D-61300311121-rev1.pdf"
+  }
+ ]
+}

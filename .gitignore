@@ -26,5 +26,6 @@ CLAUDE.local.md
 .DS_Store
 Thumbs.db
 
-# Temporary downloads: datasheets, databases (see AGENTS.md)
+# Old data dir of a clone (now ~/.claude/plugins/data/foragents-0x12net); may hold secrets.env
 .local/
+.ci-data/

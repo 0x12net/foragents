@@ -1,6 +1,6 @@
 # CadQuery model
 
-A model made with CadQuery (`3d-model.md`, source **Nothing fits**), and measuring any model for its dimension table (SKILL.md Workflow, steps **Model** and **Check**). For a part no generator models and no vendor STEP exists: LEDs with more than 2 pads, optical parts, odd bodies. Needs `setup --3d`.
+A model made with CadQuery (`3d-model.md`, tier **Made by us**), and measuring any model for its dimension table (SKILL.md Workflow, steps **Model** and **Check**). For a part no generator models and no vendor STEP exists: LEDs with more than 2 pads, optical parts, odd bodies. Needs `setup --3d`.
 
 Sections: Rules, Measuring, Colours, Example.
 

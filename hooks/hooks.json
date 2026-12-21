@@ -10,6 +10,16 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/kicad-footprint-create/scripts/digikey.py\" --data=\"${CLAUDE_PLUGIN_DATA}\" setup --auto",
+            "timeout": 10
+          }
+        ]
       }
     ]
   }

@@ -34,23 +34,25 @@ Find and choose parts in the JLCPCB assembly catalog: passives by parameters, IC
 
 ## Tools
 
+Every script call carries `--data="${CLAUDE_PLUGIN_DATA}"` as written below: downloads then go to the plugin's data dir, which survives plugin updates (Bash commands do not get it otherwise).
+
 ### `scripts/jlcpcb.py`: live catalog
 
 Flags: `--help`. Start with `--brief`; without it, full JSON (`params`, price breaks, `category`, `datasheet`).
 
 ```sh
 # Passives: --attr exact (repeat a name for OR), --min/--max limits
-python3 ${CLAUDE_SKILL_DIR}/scripts/jlcpcb.py search --attr Resistance=24.9Ω --package 0603 --in-stock --brief
-python3 ${CLAUDE_SKILL_DIR}/scripts/jlcpcb.py search --attr Capacitance=10uF --min "Voltage Rating=25V" --package 0805 --basic --brief
-python3 ${CLAUDE_SKILL_DIR}/scripts/jlcpcb.py search --attr Inductance=10uH --min "Current Rating=2A" --max "DC Resistance(DCR)=100mΩ" --in-stock --brief
+python3 ${CLAUDE_SKILL_DIR}/scripts/jlcpcb.py --data="${CLAUDE_PLUGIN_DATA}" search --attr Resistance=24.9Ω --package 0603 --in-stock --brief
+python3 ${CLAUDE_SKILL_DIR}/scripts/jlcpcb.py --data="${CLAUDE_PLUGIN_DATA}" search --attr Capacitance=10uF --min "Voltage Rating=25V" --package 0805 --basic --brief
+python3 ${CLAUDE_SKILL_DIR}/scripts/jlcpcb.py --data="${CLAUDE_PLUGIN_DATA}" search --attr Inductance=10uH --min "Current Rating=2A" --max "DC Resistance(DCR)=100mΩ" --in-stock --brief
 # Category names; exact value spelling for --attr/--package
-python3 ${CLAUDE_SKILL_DIR}/scripts/jlcpcb.py categories regulators
-python3 ${CLAUDE_SKILL_DIR}/scripts/jlcpcb.py values --category "Resistors / Chip Resistor - Surface Mount" --package 0603 --basic
-python3 ${CLAUDE_SKILL_DIR}/scripts/jlcpcb.py values Tolerance --category "Resistors / Chip Resistor - Surface Mount" --attr Resistance=10kΩ
-python3 ${CLAUDE_SKILL_DIR}/scripts/jlcpcb.py search "AMS1117-3.3" --in-stock --brief
-python3 ${CLAUDE_SKILL_DIR}/scripts/jlcpcb.py detail C25744 C15850 C6186 --brief
+python3 ${CLAUDE_SKILL_DIR}/scripts/jlcpcb.py --data="${CLAUDE_PLUGIN_DATA}" categories regulators
+python3 ${CLAUDE_SKILL_DIR}/scripts/jlcpcb.py --data="${CLAUDE_PLUGIN_DATA}" values --category "Resistors / Chip Resistor - Surface Mount" --package 0603 --basic
+python3 ${CLAUDE_SKILL_DIR}/scripts/jlcpcb.py --data="${CLAUDE_PLUGIN_DATA}" values Tolerance --category "Resistors / Chip Resistor - Surface Mount" --attr Resistance=10kΩ
+python3 ${CLAUDE_SKILL_DIR}/scripts/jlcpcb.py --data="${CLAUDE_PLUGIN_DATA}" search "AMS1117-3.3" --in-stock --brief
+python3 ${CLAUDE_SKILL_DIR}/scripts/jlcpcb.py --data="${CLAUDE_PLUGIN_DATA}" detail C25744 C15850 C6186 --brief
 # PDF into the data dir (path printed); read it with the PDF tool
-python3 ${CLAUDE_SKILL_DIR}/scripts/jlcpcb.py datasheet C3235557
+python3 ${CLAUDE_SKILL_DIR}/scripts/jlcpcb.py --data="${CLAUDE_PLUGIN_DATA}" datasheet C3235557
 ```
 
 | Class | Attributes (others: `values`) |
@@ -91,7 +93,7 @@ Suffixes (variant, package code, packing `R`/`T`, grade `Q1`) differ by manufact
    2. Pin-to-pin from the family or another vendor ("Device Comparison", "Related Products").
    3. Functional: `--category` of the original + key parameters:
       ```sh
-      python3 ${CLAUDE_SKILL_DIR}/scripts/jlcpcb.py search --category "Power Management (PMIC) / Voltage Regulators - Linear, Low Drop Out (LDO) Regulators" --attr "Output Voltage=3.3V" --package SOT-23-5 --in-stock --brief
+      python3 ${CLAUDE_SKILL_DIR}/scripts/jlcpcb.py --data="${CLAUDE_PLUGIN_DATA}" search --category "Power Management (PMIC) / Voltage Regulators - Linear, Low Drop Out (LDO) Regulators" --attr "Output Voltage=3.3V" --package SOT-23-5 --in-stock --brief
       ```
 3. Rate each alternative by rule **Compatibility only from the datasheet**.
 

@@ -144,7 +144,8 @@ def main():
     for p_ in (s, l, d):
         p_.add_argument("--brief", action="store_true",
                         help="short: LCSC | description | package | type | stock | price per 1 pc | part number")
-    a = ap.parse_args()
+    # --data=<dir>: every script of the skill takes it (SKILL.md); this one stores nothing
+    a = ap.parse_args([x for x in sys.argv[1:] if not x.startswith("--data=")])
     if a.cmd != "detail":
         a.limit = max(1, min(a.limit, 100))
     res = a.fn(a)

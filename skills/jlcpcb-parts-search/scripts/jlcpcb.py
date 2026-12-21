@@ -15,7 +15,7 @@ Examples:
   jlcpcb.py search "AMS1117-3.3" --in-stock --brief
   jlcpcb.py search --category "Power Management (PMIC) / Voltage Regulators - Linear, Low Drop Out (LDO) Regulators" --attr "Output Voltage=3.3V" --package SOT-23-5 --in-stock --brief
   jlcpcb.py detail C25744 C15850 --brief
-  jlcpcb.py datasheet C3235557      # PDF -> .local/datasheets/
+  jlcpcb.py datasheet C3235557      # PDF -> <data>/datasheets/
 """
 import argparse
 import json
@@ -32,9 +32,27 @@ SEARCH = API + "/overseas-pcb-order/v1/shoppingCart/smtGood/selectSmtComponentLi
 DETAIL = API + "/overseas-pcb-order/v1/smtComponentShopCart/getComponentDetail"
 FACETS = API + "/overseas-pcb-order/v1/componentSearch/filterComponentAttribute"
 # Downloads (datasheets etc.): $CLAUDE_PLUGIN_DATA (persistent plugin data dir,
-# survives plugin updates), else .local/ at the foragents repository root.
-DATA = Path(os.environ.get("CLAUDE_PLUGIN_DATA")
-           or Path(__file__).resolve().parents[3] / ".local")
+# survives plugin updates): --data=<dir>, see _data_dir().
+
+
+def _data_dir():
+    """--data=<dir> anywhere in argv (SKILL.md passes ${CLAUDE_PLUGIN_DATA}: Bash commands never get it as a
+    variable), else $CLAUDE_PLUGIN_DATA, else the plugin's standard data dir, the same path Claude Code
+    gives the plugin (scripts run by hand, tests, a skill outside the plugin). Taken out of argv and put
+    into the environment, so scripts imported later (klt) and child processes use the same dir."""
+    for i, arg in enumerate(sys.argv[1:], 1):
+        if arg.startswith("--data="):
+            del sys.argv[i]
+            if arg[7:]:  # empty: the skill runs outside a plugin, ${CLAUDE_PLUGIN_DATA} expanded to ""
+                os.environ["CLAUDE_PLUGIN_DATA"] = arg[7:]
+            break
+    if os.environ.get("CLAUDE_PLUGIN_DATA"):
+        return Path(os.environ["CLAUDE_PLUGIN_DATA"])
+    config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    return config / "plugins" / "data" / "foragents-0x12net"  # <plugin>-<marketplace>: plugin.json, marketplace.json
+
+
+DATA = _data_dir()
 
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -454,7 +472,7 @@ def main():
     for p_ in (s, d):
         p_.add_argument("--brief", action="store_true",
                         help="short: LCSC | name | package | type | stock | price per 1 pc | part number (manufacturer)")
-    ds = sub.add_parser("datasheet", help="download the datasheet to .local/datasheets (if the link is a PDF)")
+    ds = sub.add_parser("datasheet", help="download the datasheet to <data>/datasheets (if the link is a PDF)")
     ds.add_argument("codes", nargs="+", help="one or more LCSC numbers")
     ds.add_argument("--max-mb", type=float, default=20, help="do not download files larger than this (MB)")
     ds.set_defaults(fn=cmd_datasheet, brief=False)

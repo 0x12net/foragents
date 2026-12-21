@@ -6,11 +6,11 @@ library.
   sym.py find 'STM32G0' [--lib 'MCU_*'] [--pins 20]   # official + lib-table libraries
   sym.py show MCU_ST_STM32G0:STM32G031F4Px             # fields and pins of one symbol
   sym.py verify part.csv --pins 9                      # pin table checks (9 = package pads incl. EP)
-  sym.py gen part.csv                                  # -> .local/kicad-lib/sym/<NAME>.kicad_sym
-  sym.py check .local/kicad-lib/sym/NAME.kicad_sym        # KLC + PNG render of every unit
-  sym.py install .local/kicad-lib/sym/NAME.kicad_sym --to <path>/MyLib.kicad_sym
+  sym.py gen part.csv                                  # -> <data>/kicad-lib/sym/<NAME>.kicad_sym
+  sym.py check <data>/kicad-lib/sym/NAME.kicad_sym        # KLC + PNG render of every unit
+  sym.py install <data>/kicad-lib/sym/NAME.kicad_sym --to <path>/MyLib.kicad_sym
 
-Writes only into the foragents .local/, except `install`.
+Writes only into <data> (the plugin's data dir, klt.py status), except `install`.
 """
 import argparse
 import csv

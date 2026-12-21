@@ -24,6 +24,8 @@ NAME_MAX, DESC_MAX, LINES_MAX = 64, 1024, 500
 NUMBERED_REF = re.compile(r"\b(?:rule|requirement)s? \d", re.I)
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 FENCE = re.compile(r"^\s*(```|~~~)")
+SCRIPT_CMD = re.compile(r"python3 \$\{CLAUDE_SKILL_DIR\}/scripts/[\w-]+\.py(?P<rest>.*)")
+DATA_ARG = '--data="${CLAUDE_PLUGIN_DATA}"'  # Bash commands never get CLAUDE_PLUGIN_DATA (AGENTS.md, Security)
 
 
 def slug(heading):
@@ -128,6 +130,22 @@ def check_sections(path, lines, out):
             out.append(f"{rel}:{i}: Rules groups out of order; expected Actions, then Result")
 
 
+def check_data_arg(path, lines, out):
+    """Every script command passes the plugin data dir right after the script path."""
+    rel = path.relative_to(ROOT)
+    for i, line in enumerate(lines, 1):
+        for m in SCRIPT_CMD.finditer(line):
+            if not m.group("rest").startswith(" " + DATA_ARG):
+                out.append(f"{rel}:{i}: script command without {DATA_ARG} right after the script")
+
+
+def check_scripts_take_data(skill_dir, out):
+    for s in sorted((skill_dir / "scripts").glob("*.py")):
+        if "--data=" not in s.read_text(encoding="utf-8") and "from kicad import" not in s.read_text(encoding="utf-8") \
+                and "import klt" not in s.read_text(encoding="utf-8"):
+            out.append(f"{s.relative_to(ROOT)}: does not take --data=<dir> (AGENTS.md, Security: _data_dir())")
+
+
 def lint_skill(skill_dir):
     out = []
     skill = skill_dir / "SKILL.md"
@@ -166,6 +184,8 @@ def lint_skill(skill_dir):
     check_sections(skill, lines, out)
     check_numbered_refs(skill, lines, out)
     check_links(skill, lines, out, skill_dir)
+    check_data_arg(skill, lines, out)
+    check_scripts_take_data(skill_dir, out)
 
     refs = skill_dir / "references"
     if refs.is_dir():
@@ -177,6 +197,7 @@ def lint_skill(skill_dir):
                 out.append(f"{ref.relative_to(ROOT)}: not linked from SKILL.md")
             check_numbered_refs(ref, rlines, out)
             check_links(ref, rlines, out, skill_dir)
+            check_data_arg(ref, rlines, out)
 
     readme = ROOT / "README.md"
     if readme.exists() and f"skills/{skill_dir.name}/SKILL.md" not in readme.read_text(encoding="utf-8"):

@@ -1,0 +1,80 @@
+{
+ "Products": [
+  {
+   "ManufacturerProductNumber": "TPS62130ARGTT",
+   "Manufacturer": {
+    "Id": 296,
+    "Name": "Texas Instruments"
+   },
+   "Description": {
+    "ProductDescription": "IC REG BUCK ADJ 3A 16VQFN",
+    "DetailedDescription": "Buck Switching Regulator IC Positive Adjustable 0.9V 1 Output 3A 16-VFQFN Exposed Pad"
+   },
+   "ProductStatus": {
+    "Id": 0,
+    "Status": "Active"
+   }
+  },
+  {
+   "ManufacturerProductNumber": "TPS62130AQRGTTQ1",
+   "Manufacturer": {
+    "Id": 296,
+    "Name": "Texas Instruments"
+   },
+   "Description": {
+    "ProductDescription": "IC REG BUCK ADJ 3A 16VQFN",
+    "DetailedDescription": "Buck Switching Regulator IC Positive Adjustable 0.9V 1 Output 3A 16-VFQFN Exposed Pad"
+   },
+   "ProductStatus": {
+    "Id": 0,
+    "Status": "Active"
+   }
+  },
+  {
+   "ManufacturerProductNumber": "TPS6213013AQRGTTQ1",
+   "Manufacturer": {
+    "Id": 296,
+    "Name": "Texas Instruments"
+   },
+   "Description": {
+    "ProductDescription": "IC REG BUCK 1.3V 3A 16VQFN",
+    "DetailedDescription": "Buck Switching Regulator IC Positive Fixed 1.3V 1 Output 3A 16-VFQFN Exposed Pad"
+   },
+   "ProductStatus": {
+    "Id": 0,
+    "Status": "Active"
+   }
+  },
+  {
+   "ManufacturerProductNumber": "B0301V10000020",
+   "Manufacturer": {
+    "Id": 6662,
+    "Name": "Boardoza"
+   },
+   "Description": {
+    "ProductDescription": "TPS62130A 3A Buck Converter",
+    "DetailedDescription": "TPS62130 * 1 Non-Isolated Output DC/DC, Step Down Evaluation Board"
+   },
+   "ProductStatus": {
+    "Id": 0,
+    "Status": "Active"
+   }
+  },
+  {
+   "ManufacturerProductNumber": "TPS62130EVM-505",
+   "Manufacturer": {
+    "Id": 296,
+    "Name": "Texas Instruments"
+   },
+   "Description": {
+    "ProductDescription": "EVAL BOARD FOR TPS62130",
+    "DetailedDescription": "TPS62130 DCS-Control\u2122 1 Non-Isolated Output DC/DC, Step Down Evaluation Board"
+   },
+   "ProductStatus": {
+    "Id": 0,
+    "Status": "Active"
+   }
+  }
+ ],
+ "ExactMatches": []
+}

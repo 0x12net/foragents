@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """kicad-cli helper: find the binary, run ERC/DRC, summarize JSON reports.
 
-Read-only: never writes into the project; reports go to the foragents .local/kicad/.
+Read-only: never writes into the project; reports go to <data>/kicad/ (the plugin's data dir).
 """
 import argparse
 import collections
@@ -14,8 +14,25 @@ import subprocess
 import sys
 from pathlib import Path
 
-DATA = Path(os.environ.get("CLAUDE_PLUGIN_DATA")
-           or Path(__file__).resolve().parents[3] / ".local") / "kicad"
+
+def _data_dir():
+    """--data=<dir> anywhere in argv (SKILL.md passes ${CLAUDE_PLUGIN_DATA}: Bash commands never get it as a
+    variable), else $CLAUDE_PLUGIN_DATA, else the plugin's standard data dir, the same path Claude Code
+    gives the plugin (scripts run by hand, tests, a skill outside the plugin). Taken out of argv and put
+    into the environment, so scripts imported later (klt) and child processes use the same dir."""
+    for i, arg in enumerate(sys.argv[1:], 1):
+        if arg.startswith("--data="):
+            del sys.argv[i]
+            if arg[7:]:  # empty: the skill runs outside a plugin, ${CLAUDE_PLUGIN_DATA} expanded to ""
+                os.environ["CLAUDE_PLUGIN_DATA"] = arg[7:]
+            break
+    if os.environ.get("CLAUDE_PLUGIN_DATA"):
+        return Path(os.environ["CLAUDE_PLUGIN_DATA"])
+    config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    return config / "plugins" / "data" / "foragents-0x12net"  # <plugin>-<marketplace>: plugin.json, marketplace.json
+
+
+DATA = _data_dir() / "kicad"
 FLATPAK_ID = "org.kicad.KiCad"
 NATIVE_PATHS = [  # common install locations outside PATH
     "/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli",

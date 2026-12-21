@@ -7,10 +7,10 @@ check them against KLC, render them, copy them into a library.
   fp.py models 'QFN-16.*3x3mm'                               # 3D model files in the model dirs
   fp.py gen gullwing spec.yaml --lib MyLib --model '${MY_3DMODEL_DIR}/{name}.step' [--3d]   # --3d: + STEP
   fp.py copy Package_SO:SOIC-8_3.9x4.9mm_P1.27mm --lib MyLib --model '<path>'   # official FP + model
-  fp.py check .local/kicad-lib/MyLib.pretty/X.kicad_mod      # KLC, model exists, PNG + 3D PNGs
+  fp.py check <data>/kicad-lib/MyLib.pretty/X.kicad_mod      # KLC, model exists, PNG + 3D PNGs
   fp.py install X.kicad_mod --to <path>/MyLib.pretty [--model-file X.step]   # --force to overwrite
 
-Writes only into the foragents .local/, except `install`.
+Writes only into <data> (the plugin's data dir, klt.py status), except `install`.
 """
 import argparse
 import fnmatch

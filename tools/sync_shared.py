@@ -13,6 +13,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SHARED = {  # source in shared/ -> copies, relative to the repository root
+    "digikey.py": ["skills/kicad-footprint-create/scripts/digikey.py",
+                   "skills/kicad-symbol-create/scripts/digikey.py"],
     "lcsc.py": ["skills/kicad-footprint-create/scripts/lcsc.py",
                 "skills/kicad-symbol-create/scripts/lcsc.py"],
     "klt.py": ["skills/kicad-footprint-create/scripts/klt.py",
