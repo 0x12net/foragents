@@ -108,7 +108,7 @@ Omit a section the skill does not need; add no others.
 
 - No tokens, passwords, keys, internal addresses or customer data.
 - Third-party skills, scripts or code ported from them: read them in full before adding them or installing them.
-- External services: public endpoints without authentication. An undocumented website API only if the team approved it, without bulk requests, with a fallback source. Approved: `jlcpcb-parts-search` → jlcpcb.com/parts web API.
+- External services: public endpoints without authentication. An undocumented website API only if the team approved it, without bulk requests, with a fallback source. Approved: `jlcpcb-parts-search` → jlcpcb.com/parts web API; `kicad-footprint-create`, `kicad-symbol-create` → easyeda.com part records and modules.easyeda.com STEP models (`lcsc.py`, one part per call; fallback: the datasheet).
 - Downloads go only to the data dir: `$CLAUDE_PLUGIN_DATA` (persistent across plugin updates; a plugin copied from GitHub into the plugin cache would lose `.local/` on update), else `.local/` at the repository root. The script uses `Path(os.environ.get("CLAUDE_PLUGIN_DATA") or Path(__file__).resolve().parents[3] / ".local")`. Never write next to scripts or into the user's working folder.
 - Datasheets of parts in the task: no separate permission, with a size limit. Large data (databases, catalogs, archives): only with explicit permission; the script requires `--yes` and the skill's Rules forbid running it without permission.
 

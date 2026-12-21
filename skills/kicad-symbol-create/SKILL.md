@@ -1,6 +1,6 @@
 ---
 name: kicad-symbol-create
-description: Creates KiCad 10 schematic symbols in the official KiCad library style (KLC) from a datasheet pin table, using the official KiCad symbol generator, and checks existing ones. Use when a symbol is missing or must be drawn ("make a symbol for TPS62130", "create a schematic symbol from the datasheet pinout", "add the part to my symbol library"), to check a symbol against KLC or the datasheet, or to find whether KiCad or the user's libraries already have one.
+description: Creates KiCad 10 schematic symbols in the official KiCad library style (KLC) from a datasheet pin table, using the official KiCad symbol generator, and checks existing ones. Use when a symbol is missing or must be drawn ("make a symbol for TPS62130", "create a schematic symbol from the datasheet pinout", "add the part to my symbol library"), as the second half of a whole new part (symbol, footprint and 3D model, after kicad-footprint-create), to check a symbol against KLC or the datasheet, or to find whether KiCad or the user's libraries already have one.
 allowed-tools: Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/*)
 ---
 
@@ -54,9 +54,13 @@ python3 ${CLAUDE_SKILL_DIR}/scripts/sym.py verify <part>.csv --pins 17   # pads 
 python3 ${CLAUDE_SKILL_DIR}/scripts/sym.py gen <part>.csv                # -> <data>/kicad-lib/sym/<name>.kicad_sym
 python3 ${CLAUDE_SKILL_DIR}/scripts/sym.py check <file>.kicad_sym [-c <name>] [--fp-lib <dir>/<nick>.pretty]   # KLC + PNG per unit; --fp-lib: FP library not in the KiCad tables
 python3 ${CLAUDE_SKILL_DIR}/scripts/sym.py install <file>.kicad_sym --to <path>/<library>.kicad_sym [--replace]
+python3 ${CLAUDE_SKILL_DIR}/scripts/lcsc.py sym C2040                         # EasyEDA symbol pins: number, name, type
+python3 ${CLAUDE_SKILL_DIR}/scripts/lcsc.py sym C2040 --compare <part>.csv     # or <file>.kicad_sym [-c NAME], LIB:NAME; exit 1 on differences
 ```
 
-`find`, `show`, `verify` need no setup. Fix `verify` warnings or tell the user why they stay.
+`lcsc.py`: stdlib, network: easyeda.com (part record, cached in `<data>/lcsc/`). No network or no EasyEDA data: exit 2, continue from the datasheet.
+
+`find`, `show`, `verify`, `lcsc.py` need no setup. Fix `verify` warnings or tell the user why they stay.
 
 > [!WARNING]
 > - `check` exits 1 on warnings too.
@@ -68,13 +72,15 @@ python3 ${CLAUDE_SKILL_DIR}/scripts/sym.py install <file>.kicad_sym --to <path>/
 
 1. **Identify** the orderable parts and packages (which share a symbol, which FP), and the pin-table and pinout pages.
 2. **Search** with `find` (part number and family, suffixes stripped) and `show` (rule **Reuse first**). On a match, answer `LIB:NAME` and stop.
-3. **Footprint** exists (rule **Fields**).
-4. **Ask** for the target library (rule **The owner decides placement**), unless given.
-5. **Pin table** `<data>/kicad-lib/specs/<name>.csv` by [pin-table.md](references/pin-table.md), `verify --pins <pads>`, confirm (rule **Confirm before generating**).
+3. **Footprint** exists (rule **Fields**). Missing, or a whole new part was asked for: kicad-footprint-create first, then continue here.
+4. **Ask** for the target library (rule **The owner decides placement**), unless given (a whole part: asked with the footprint library).
+5. **Pin table** `<data>/kicad-lib/specs/<name>.csv` by [pin-table.md](references/pin-table.md), `verify --pins <pads>`. Part with an LCSC number: `lcsc.py sym C<n> --compare <csv>`; check each `DIFF` on the datasheet page: a missing or swapped pin is a fault in one of them, a renamed one (`SWDIO`/`SWD`) is not; the datasheet wins (rule **Pins from the datasheet**). EasyEDA pin types are often `unspecified`: never copy them. Confirm (rule **Confirm before generating**), with the differences listed.
 6. **Setup** if `status` shows tools missing (rule **Large downloads only with consent**).
 7. **Generate and check.** Open every PNG: layout as in pin-table.md, no overlapping names, stacks where expected, 100 mil from the outer pins to the body edge. Go through Rules → Result; fix the CSV, regenerate, `check` again until only expected findings remain.
 8. **Install**, then `check` the target with `-c <name>`.
 
 ## Report
 
-`LIB:NAME` and file (or the existing match), datasheet pages, pins and stacks (from `verify`), KLC result (expected findings marked), PNG paths, Result items not met and why, open points (derived variants, warnings kept).
+`LIB:NAME` and file (or the existing match), datasheet pages, pins and stacks (from `verify`), EasyEDA pin differences and how each was settled (LCSC parts), KLC result (expected findings marked), PNG paths, Result items not met and why, open points (derived variants, warnings kept).
+
+Whole part: one summary for the owner: symbol `LIB:NAME`, footprint `LIB:NAME`, 3D model path and source, and the open points of both skills.
