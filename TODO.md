@@ -239,7 +239,7 @@ Sources:
 
 ### 4.6 Human review gates
 - Each step ends with "approve / approve with changes / redo / stop"; silence is never approval.
-- Before routing, a routing plan the owner approves, with a mode: agent routes / owner routes, agent verifies / hybrid. This fits kicad-project requirement 1 (KiCad files are the designer's).
+- Before routing, a routing plan the owner approves, with a mode: agent routes / owner routes, agent verifies / hybrid. This fits kicad-project rule **KiCad files are the designer's**.
 - **Source**: [AI-PCB-layout power-pcb-design/SKILL.md](https://github.com/ChengminLi/AI-PCB-layout/blob/e1b9a64ac9ac306647fa30094932fb792d17e373/power-pcb-design/SKILL.md) (CC-BY-4.0).
 
 ### 4.7 Bring-up
@@ -263,14 +263,14 @@ Every checker gets a known-bad case: a deliberate short or open, an orphan desig
 |---|---|---|
 | KiCad 5 tokens left in the board's `(setup …)` (`trace_min`, `via_min_size`, `user_via`…) set "legacy settings loaded", and KiCad 10 then ignores the `.kicad_pro` board settings | kicad-project-create `port.md`; kicad-cli check warning | [kicad-happy pcb/dfm.py L29-49](https://github.com/aklofas/kicad-happy/blob/6b9767e19979cdef91631573753b1547efdbeab9/skills/kicad/scripts/pcb/dfm.py#L29-L49) (cites `pcb_io_kicad_sexpr_parser.cpp`, `board.cpp`) |
 | KiCad 10.0.0–10.0.6: zone fill can short THT pins and pads of other nets (#25141, #25670) | kicad-cli warning, capability probe (3.11) | copper `docs/COMPATIBILITY.md` |
-| `pcbnew.LoadBoard` does not load net classes from `.kicad_pro`; `SaveBoard` can write stale `net_settings` back over it: edit `.kicad_pro` as JSON | kicad-cli Python section | [KiCAD-MCP-Server utils/project_settings_guard.py](https://github.com/mixelpixx/KiCAD-MCP-Server/blob/efb5ad6bfc19a165d156dc3615525d3f474d4acd/python/utils/project_settings_guard.py) |
+| `pcbnew.LoadBoard` does not load net classes from `.kicad_pro`; `SaveBoard` can write stale `net_settings` back over it: edit `.kicad_pro` as JSON | kicad-cli "Board edits (pcbnew)" section | [KiCAD-MCP-Server utils/project_settings_guard.py](https://github.com/mixelpixx/KiCAD-MCP-Server/blob/efb5ad6bfc19a165d156dc3615525d3f474d4acd/python/utils/project_settings_guard.py) |
 | A sheet used twice needs a symbol instance `(path …)` per use, each with its own reference; otherwise the netlist drops one part and duplicates another, and ERC says nothing (10.0.5) | kicad-cli warning | KiCAD-MCP-Server [docs/KNOWN_ISSUES.md](https://github.com/mixelpixx/KiCAD-MCP-Server/blob/efb5ad6bfc19a165d156dc3615525d3f474d4acd/docs/KNOWN_ISSUES.md), [docs/HEADLESS_AUTHORING.md](https://github.com/mixelpixx/KiCAD-MCP-Server/blob/efb5ad6bfc19a165d156dc3615525d3f474d4acd/docs/HEADLESS_AUTHORING.md) |
 | kicad-cli 10.0.6 silently leaves out of the netlist a sub-sheet saved by a newer KiCad | kicad-cli warning | same |
 | `LC_ALL=C.UTF-8` may not switch kicad-cli output to English; `LANG` may be needed. Our `run_cli` sets only `LC_ALL`. Not reproduced with flatpak 10.0.8: reports stay English with `LANG`/`LANGUAGE`/`LC_ALL` set to `ru`/`de`. Test on a native install with a non-English user locale | `kicad.py run_cli` | Seeed-Studio/kicad-mcp-server |
 | `KICAD_CONFIG_HOME`: KiCad appends `<major.minor>` itself, so do not pass a versioned path | kicad-cli | copper docs |
 | Net-class patterns are anchored regex and wildcard at once: `HV+` also matches `HVV`; escape net names | kicad-project style | copper docs |
-| SWIG in KiCad 10: `Duplicate(False)` then `Cast_to_FOOTPRINT`; `GetGlobalFootprintLib` removed; no usable stackup API (parse the file); turn off wx logging, or a missing-font dialog can hang a headless run | kicad-cli Python section | KiCAD-MCP-Server `python/` |
-| IPC API in KiCad 10 cannot edit, save or reload schematics; KiCad 11 removes the pcbnew Python module | kicad-cli Python section (planning note) | KiCAD-MCP-Server, kicad-thai [references/kicad-versions.md](https://github.com/Boom-Vitt/kicad-thai/blob/84c0c875186202616993891bcbbd395933703fea/skills/kicad-pcb/references/kicad-versions.md) |
+| SWIG in KiCad 10: `Duplicate(False)` then `Cast_to_FOOTPRINT`; `GetGlobalFootprintLib` removed; no usable stackup API (parse the file); turn off wx logging, or a missing-font dialog can hang a headless run | kicad-cli "Board edits (pcbnew)" section | KiCAD-MCP-Server `python/` |
+| IPC API in KiCad 10 cannot edit, save or reload schematics; KiCad 11 removes the pcbnew Python module | kicad-cli "Board edits (pcbnew)" section (planning note) | KiCAD-MCP-Server, kicad-thai [references/kicad-versions.md](https://github.com/Boom-Vitt/kicad-thai/blob/84c0c875186202616993891bcbbd395933703fea/skills/kicad-pcb/references/kicad-versions.md) |
 | EasyEDA Pro: PCB units are mil, schematic units are 10 mil | `port.md` | salitronic/eda-agent docs |
 
 ## 6. Do not adopt

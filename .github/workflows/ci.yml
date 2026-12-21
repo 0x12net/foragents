@@ -21,6 +21,8 @@ jobs:
         run: python -m compileall -q skills shared tools tests hooks
       - name: Shared copies match shared/
         run: python tools/sync_shared.py --check
+      - name: Skills follow AGENTS.md
+        run: python tools/lint_skills.py
       - name: Unit tests (offline; generator tests skip without kicad-library-tools)
         working-directory: tests
         run: python -m unittest -v

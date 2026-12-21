@@ -1,10 +1,12 @@
 ---
 name: kicad-symbol-create
-description: Create KiCad 10 schematic symbols in the official KiCad library style (KLC) from a datasheet pin table, using the official KiCad symbol generator, and check existing ones. Use when a symbol is missing or must be drawn ("make a symbol for TPS62130", "create a schematic symbol from the datasheet pinout", "add the part to my symbol library"), to check a symbol against KLC or the datasheet, or to find whether KiCad or the user's libraries already have one.
+description: Creates KiCad 10 schematic symbols in the official KiCad library style (KLC) from a datasheet pin table, using the official KiCad symbol generator, and checks existing ones. Use when a symbol is missing or must be drawn ("make a symbol for TPS62130", "create a schematic symbol from the datasheet pinout", "add the part to my symbol library"), to check a symbol against KLC or the datasheet, or to find whether KiCad or the user's libraries already have one.
 allowed-tools: Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/*)
 ---
 
 # KiCad symbol create
+
+Schematic symbols from a datasheet pin table with the official KiCad generator, checked against KLC. Footprints: kicad-footprint-create.
 
 ## Terms
 
@@ -14,22 +16,38 @@ allowed-tools: Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/*)
 
 ## Rules
 
+### Actions
+
 1. **Reuse first**: an existing symbol (official or the user's tables) whose pins match (`show`), not just its name. A pin-compatible variant: derived symbol (`extends`) in the Symbol Editor.
-2. **Pins from the datasheet** pin-function table of the exact package, every pad incl. EP, page recorded. Render the pinout pages and read the drawing (`pdftoppm -r 150`): text extraction drops pins drawn only in figures (an LED's common anode exists only as `4+` in the polarity sketch).
-3. **Confirm before generating**: the table (number, name, type, side, unit, page). Over ~60 pins: a summary (per unit: counts by type and side, groups, stacks, pins typed unlike their group), then the renders confirmed before `install`.
-4. **Generator only**: change the CSV and regenerate; never edit the `.kicad_sym`.
-5. **Fields** (KLC S6.2): Footprint = an existing `<nickname>:<name>` with a 3D model (missing: kicad-footprint-create first), EP parts without vias (not `*_ThermalVias`); the filter matches it. No vendor or P/N fields (LCSC, MPN): they go on the schematic.
-6. **Name** (KLC S2): the part number with `x` for characters that do not matter (`1EDCxxx12AH`), no packing or grade suffixes, no spaces. A chip made by several vendors gets one generic symbol.
-7. **The owner decides placement**: ask for the target `.kicad_sym`, never choose it. `--replace` only with consent.
-8. **Galvanic isolation**: a dashed line between the domains; the generator cannot draw it, the user adds it in the Symbol Editor.
-9. **Origin at the body centre** (KLC S3.1); an offset along one axis is allowed.
-10. **Body (house style, unlike KLC S3.3)**: outline width 0 (KiCad default), background fill; one pin pitch (100 mil) from the outermost pin to the body edge, not the generator's 200 mil. `gen` applies both; an edge that carries pins stays where it is.
+2. **Confirm before generating**: the table (number, name, type, side, unit, page). Over ~60 pins: a summary (per unit: counts by type and side, groups, stacks, pins typed unlike their group), then the renders confirmed before `install`.
+3. **Generator only**: change the CSV and regenerate; never edit the `.kicad_sym`, so the CSV stays the source.
+4. **The owner decides placement**: ask for the target `.kicad_sym`, never choose it. `--replace` only with consent.
+5. **Large downloads only with consent**: `setup --yes` (~30 MB), only after the user explicitly allowed it.
+6. **Galvanic isolation**: a dashed line between the domains; the generator cannot draw it: tell the user to add it in the Symbol Editor.
+
+### Result
+
+7. **Pins from the datasheet** pin-function table of the exact package, every pad incl. EP, page recorded. Render the pinout pages and read the drawing (`pdftoppm -r 150`): text extraction drops pins drawn only in figures (an LED's common anode exists only as `4+` in the polarity sketch).
+8. **Fields** (KLC S6.2): Footprint = an existing `<nickname>:<name>` with a 3D model (missing: kicad-footprint-create first), EP parts without vias (not `*_ThermalVias`); the filter matches it. No vendor or P/N fields (LCSC, MPN): they go on the schematic.
+9. **Name** (KLC S2): the part number with `x` for characters that do not matter (`1EDCxxx12AH`), no packing or grade suffixes, no spaces. A chip made by several vendors gets one generic symbol.
+10. **Origin at the body centre** (KLC S3.1); an offset along one axis is allowed.
+11. **Body** (house style, unlike KLC S3.3): outline width 0 (KiCad default), background fill; one pin pitch (100 mil) from the outermost pin to the body edge, not the generator's 200 mil. `gen` applies both; an edge that carries pins stays where it is.
+12. **KLC clean** except these expected findings:
+
+    | Finding | Why it is fine |
+    |---|---|
+    | S3.1 `slightly off-center` (warning) | Columns differ in height (rule **Origin at the body centre**): balance with `space` rows, or report it when the offset is along one axis only |
+    | S3.3 `outline is thickness 0mil` (error) | House style (rule **Body**), do not fix |
+    | S5.1 footprint not found | FP not in the KiCad tables yet; pass `--project DIR` for project libraries, `--fp-lib` for a `.pretty` in `<data>` |
+    | S4.3 `Found legacy pin-stack` (warning) | Expected for every stack: hidden-pin stacks by choice, not native ones. Any other S4.3 finding is a fault |
+
+    Faults to fix: S5.2 filter mismatch (fix `footprint_filter`); S4.5 `Pin N is missing` (a pad has no row: add it or explain).
 
 ## Tools
 
 ```sh
 python3 ${CLAUDE_SKILL_DIR}/scripts/klt.py status        # data dir, tools, kicad-cli, libraries
-python3 ${CLAUDE_SKILL_DIR}/scripts/klt.py setup --yes   # ~30 MB: ONLY with the user's explicit consent
+python3 ${CLAUDE_SKILL_DIR}/scripts/klt.py setup --yes   # rule Large downloads only with consent
 python3 ${CLAUDE_SKILL_DIR}/scripts/sym.py find 'TPS6213' [--lib 'Regulator_*'] [--pins 17] [--project DIR]
 python3 ${CLAUDE_SKILL_DIR}/scripts/sym.py show Regulator_Switching:TPS62130
 python3 ${CLAUDE_SKILL_DIR}/scripts/sym.py verify <part>.csv --pins 17   # pads incl. EP; exit 1 on errors
@@ -49,25 +67,14 @@ python3 ${CLAUDE_SKILL_DIR}/scripts/sym.py install <file>.kicad_sym --to <path>/
 ## Workflow
 
 1. **Identify** the orderable parts and packages (which share a symbol, which FP), and the pin-table and pinout pages.
-2. **Search** with `find` (part number and family, suffixes stripped) and `show`. On a match, answer `LIB:NAME` and stop.
-3. **Footprint** exists (rule 5).
-4. **Ask** for the target library (rule 7), unless given.
-5. **Pin table** `<data>/kicad-lib/specs/<name>.csv`, `verify --pins <pads>`, confirm (rule 3).
-6. **Setup** if `status` shows tools missing, with consent.
-7. **Generate and check.** Open every PNG: layout as in pin-table.md, no overlapping names, stacks where expected, 100 mil from the outer pins to the body edge (rule 10).
+2. **Search** with `find` (part number and family, suffixes stripped) and `show` (rule **Reuse first**). On a match, answer `LIB:NAME` and stop.
+3. **Footprint** exists (rule **Fields**).
+4. **Ask** for the target library (rule **The owner decides placement**), unless given.
+5. **Pin table** `<data>/kicad-lib/specs/<name>.csv` by [pin-table.md](references/pin-table.md), `verify --pins <pads>`, confirm (rule **Confirm before generating**).
+6. **Setup** if `status` shows tools missing (rule **Large downloads only with consent**).
+7. **Generate and check.** Open every PNG: layout as in pin-table.md, no overlapping names, stacks where expected, 100 mil from the outer pins to the body edge. Go through Rules → Result; fix the CSV, regenerate, `check` again until only expected findings remain.
 8. **Install**, then `check` the target with `-c <name>`.
-
-## Expected KLC findings
-
-| Finding | Meaning |
-|---|---|
-| S3.1 `slightly off-center` (warning) | Columns differ in height (rule 9): balance with `space` rows, or report it when the offset is along one axis only |
-| S3.3 `outline is thickness 0mil` (error) | Expected: house style (rule 10), do not fix |
-| S5.1 footprint not found | FP not in the KiCad tables yet; pass `--project DIR` for project libraries, `--fp-lib` for a `.pretty` in `<data>` |
-| S5.2 filter mismatch | Fix `footprint_filter` |
-| S4.3 `Found legacy pin-stack` (warning) | Expected for every stack: hidden-pin stacks by choice, not native ones. Any other S4.3 finding is a fault |
-| S4.5 `Pin N is missing` | A pad has no row: add it or explain |
 
 ## Report
 
-`LIB:NAME` and file (or the existing match), datasheet pages, pins and stacks (from `verify`), KLC result, PNG paths, open points (derived variants, warnings kept).
+`LIB:NAME` and file (or the existing match), datasheet pages, pins and stacks (from `verify`), KLC result (expected findings marked), PNG paths, Result items not met and why, open points (derived variants, warnings kept).

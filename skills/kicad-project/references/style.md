@@ -1,5 +1,7 @@
 # Schematic and PCB style
 
+Style for new schematics and boards, and for reviews (SKILL.md rule **Style**; Workflow, step **Questions and reviews**). The existing design's style comes first.
+
 ## Schematic
 
 Units: inches, grid 50 mil, set once per project.

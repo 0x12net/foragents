@@ -1,6 +1,6 @@
 # Pin table CSV
 
-Input of `sym.py verify`/`gen`, in the official `from_csv_generator.py` format. Lines starting with `# ` are comments.
+Input of `sym.py verify`/`gen` (SKILL.md Workflow, step **Pin table**), in the official `from_csv_generator.py` format. Lines starting with `# ` are comments.
 
 ```csv
 name,TPS62130RGT
@@ -25,7 +25,7 @@ Ends at the first empty row (`,,,,`). Only these lowercase keys; any other (even
 
 | Key | Content |
 |---|---|
-| `name` | Symbol name = Value (SKILL.md rule 6) |
+| `name` | Symbol name = Value (SKILL.md rule **Name**) |
 | `reference` | `U` for ICs; KLC S6.1 prefixes otherwise (`J` connector, `Q` transistor, `D` diode, `Y` crystal, `SW` switch, `K` relay, `L`, `R`, `C`, `T` transformer, `FB` ferrite) |
 | `footprint` | `LIB:NAME` for a part with one package; empty for a generic symbol |
 | `footprint_filter` | Space-separated globs without the library, matching `footprint`: `SOIC*3.9x4.9mm*P1.27mm*` (KLC S5.2) |

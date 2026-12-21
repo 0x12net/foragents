@@ -1,5 +1,7 @@
 # Generator specs
 
+Specs for `fp.py gen <family> spec.yaml` (SKILL.md Workflow, step **Spec**; the 3D keys also for step **Model**). Sections: Values with tolerance, 3D keys, Axes and pin 1, one section per family (`gullwing`, `no_lead`, `grid_array`, `box`).
+
 Specs for `fp.py gen <family> spec.yaml`: one top-level key per footprint, no `default_parameters` (the script sets the library). Read a similar official spec first: `<data>/kicad-library-tools/data/package/<family>/*.yaml`.
 
 ## Values with tolerance
@@ -49,7 +51,7 @@ Name from `device_type` and dimensions (`MSOP-10_3x3mm_P0.5mm`); the YAML key is
 | `num_pins_x`, `num_pins_y` | | See "Axes" |
 | `body_pcb_gap`, `body_height`, `overall_height`, `lead_height` | A1, A2, A, c | 3D: two heights + `lead_height` (see "3D keys") |
 | `EP_size_x`, `EP_size_y` | D2/E2 of a thermal pad | With `EP_num_paste_pads: [2, 2]` (paste segments) |
-| `thermal_vias` | | Only when the owner asks (SKILL.md rule 11): `{count: [3, 3], drill: 0.2, paste_via_clearance: 0.1, paste_between_vias: 1, paste_rings_outside: 1}` |
+| `thermal_vias` | | Only when the owner asks (SKILL.md rule **EP without vias**): `{count: [3, 3], drill: 0.2, paste_via_clearance: 0.1, paste_between_vias: 1, paste_rings_outside: 1}` |
 | `hidden_pins: [2]` | missing leads | Pad removed, numbering keeps the gap; name `MSOP-9-10` (KLC F2.4). The usual choice |
 | `deleted_pins: [2]` | | Pad removed, the rest **renumbered**; rarely right |
 | `compatible_mpns: ['PW0016A']` | vendor package codes | Go into the tags |
@@ -119,7 +121,7 @@ You give pads and body; the official code draws Fab, Silk, pin-1 arrow and court
 | `size: [w, h]` | Body size, mm |
 | `at: [x, y]` | Body top-left corner; centred: `[-w/2, h/2]` |
 | `pins` | `[type, number, x, y, size_x, size_y, drill]`, **y up**. `type`: `smd` (roundrect), `tht` (oval), `thtr` (roundrect THT, pin 1), `npth` (number `""`). `size_y: 0` = round/square |
-| `courtyard` | Clearance, default 0.25 (SKILL.md rule 5) |
+| `courtyard` | Clearance, default 0.25 (SKILL.md rule **Courtyard**) |
 | `body_size_tolerance`, `body_position_tolerance` | `[x, y]`, added to the courtyard clearance |
 | `automatic_pin1_mark: false` | Non-polarised parts |
 | `arrow_points` | `NORTH`/`SOUTH`/`EAST`/`WEST`: pin-1 arrow direction if it lands inside the body |
