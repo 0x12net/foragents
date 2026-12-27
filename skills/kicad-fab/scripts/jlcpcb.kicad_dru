@@ -1,0 +1,173 @@
+(version 1)
+#Kicad 8
+
+# Source: https://jlcpcb.com/capabilities/pcb-capabilities, compared 2026-12-27.
+# The rules hold the recommended values; the absolute limits of the fab are only in the comments.
+
+# ----------------------------------- Minimum trace width (PICK ONE)
+
+# Recommended:
+# 0.200 - 2-layer
+# 0.127 - 4-layer
+# 0.127 - 6-layer
+# 0.200 - X-layer 2oz
+# 
+# Absolute maximum (jlc):
+# 0.10 - 2-layer 1oz
+# 0.09 - Multilayer 1oz (0.076 in BGA fan-outs)
+# 0.16 - 2-layer 2oz
+# 0.15 - Multilayer 2oz
+# 0.20 / 0.25 / 0.30 - 2-layer 2.5oz / 3.5oz / 4.5oz
+# 0.15 - Trace coils under solder mask (0.25 without mask, ENIG only)
+
+# Set in Board Setup > Constraints > Minimum track width, not by a rule: a rule here would replace the lower limit of
+# the tuning profiles. Preferred values: net classes; pairs with impedance: tuning profiles.
+
+# ----------------------------------- Minimum trace spacing (PICK ONE)
+
+# Recommended:
+# 0.200 - 2-layer
+# 0.127 - Multilayer
+# 0.200 - X-layer 2oz
+# 
+# Absolute maximum (jlc):
+# 0.10 - 2-layer 1oz
+# 0.09 - Multilayer 1oz (0.076 in BGA fan-outs)
+# 0.16 - 2-layer 2oz
+# 0.15 - Multilayer 2oz
+# 0.20 / 0.25 / 0.30 - 2-layer 2.5oz / 3.5oz / 4.5oz
+# 0.15 - Trace coils under solder mask (0.25 without mask, ENIG only)
+# 0.10 - Pad to track 1oz (0.09 at BGA pads)
+# 0.15 - SMD pad to SMD pad, different nets: not checked, a rule would replace the net class clearance
+
+# Set in Board Setup > Constraints > Minimum clearance, not by a rule: a rule here would replace the net class clearance,
+# so a class that needs more (mains, HV) would get no error. Preferred values: net classes.
+
+# ------------------------------------------------------------------------------------------------------
+
+# Drill/hole size - listed here to maintain order of rule application. Must not override rule set in Via hole/diameter size below.
+(rule "drill hole size (mechanical)"
+	(constraint hole_size (min 0.15mm) (max 6.3mm)))
+
+# ----------------------------------- Via hole/diameter size (PICK ONE)
+
+# Recommended:
+# 0.30/0.60 - 2-layer
+# 0.30/0.60 - 4-layer
+# 0.30/0.50 - Multilayer
+# 
+# Absolute maximum (jlc):
+# 0.20/0.45 - smallest without extra charge
+# 0.20/0.30 - extra charge (hole 0.20 or 0.25 with a diameter under 0.45)
+# 0.15/0.25 - extra charge
+# 0.10/0.20 - extra charge, board up to 1 mm, ENIG or OSP
+
+(rule "Minimum Via Diameter and Hole Size"
+	(constraint hole_size (min @DRILL@mm))
+	(constraint via_diameter (min @VIA@mm))
+	(constraint disallow buried_via)
+	(condition "A.Type == 'via'"))
+
+# ----------------------------------- Drill/hole size
+
+# Recommended: 0.50, smaller holes can clog with solder mask or tin. Absolute maximum (jlc): 0.15
+(rule "PTH Hole Size"
+	(constraint hole_size (min 0.5mm) (max 6.3mm))
+	(condition "A.Type != 'Via' && A.isPlated()"))
+
+(rule "Minimum Non-plated Hole Size"
+	(constraint hole_size (min 0.5mm))
+	(condition "A.Type == 'pad' && !A.isPlated()"))
+
+# Recommended:            Absolute maximum (jlc):
+# 0.25  - 2-layer 1oz     0.18
+# 0.20  - Multilayer 1oz  0.15
+# 0.254 - 2oz             0.254
+(rule "Pad Size"
+	(constraint annular_width (min @ANNULAR@mm))
+	(condition "A.Type == 'Pad' && A.isPlated()"))
+
+# Thermal vias made as pads of a footprint (QFN) are below the recommended values. Multilayer 1oz: enable this rule.
+# (rule "Thermal pad holes"
+# 	(constraint hole_size (min 0.2mm))
+# 	(constraint annular_width (min 0.15mm))
+# 	(condition "A.Type == 'Pad' && A.isPlated() && A.Hole_Size_X < 0.5mm && A.Hole_Size_Y < 0.5mm"))
+	
+(rule "Minimum Castellated Hole Size"
+	(constraint hole_size (min 0.5mm))
+	(condition "A.Type == 'pad' && A.Fabrication_Property == 'Castellated pad'"))
+
+# 0.50 - 2-layer
+# 0.35 - Multilayer
+(rule "Min. Plated Slot Width"
+	(constraint hole_size (min @SLOT@mm))
+	(condition "(A.Hole_Size_X != A.Hole_Size_Y) && A.isPlated()"))
+
+(rule "Min. Non-Plated Slot Width"
+	(constraint hole_size (min 1.0mm))
+	(condition "(A.Hole_Size_X != A.Hole_Size_Y) && !A.isPlated()"))
+
+# ----------------------------------- Minimum clearance
+(rule "hole to hole clearance (different nets)"
+	(constraint hole_to_hole (min 0.5mm)) 
+	# Absolute maximum (jlc): 0.45 pads, 0.20 vias
+	(condition "A.Net != B.Net"))
+
+(rule "via to track clearance"
+	(constraint hole_clearance (min 0.254mm))
+	# Absolute maximum (jlc): 0.20
+	(condition "A.Type == 'via' && B.Type == 'track'"))
+
+(rule "via to via clearance (same nets)"
+	(constraint hole_to_hole (min 0.254mm))
+	# Absolute maximum (jlc): 0.20
+	(condition "A.Type == 'via' && B.Type == A.Type && A.Net == B.Net"))
+
+(rule "pad to pad clearance (with hole, different nets)"
+	(constraint hole_to_hole (min 0.5mm))
+	(condition "A.Type == 'pad' && B.Type == A.Type && A.Net != B.Net"))
+
+(rule "NPTH to Track clearance"
+	(constraint hole_clearance (min 0.254mm))
+	# Absolute maximum (jlc): 0.20
+	(condition "A.Pad_Type == 'NPTH, mechanical' && B.Type == 'track'"))
+
+(rule "NPTH with copper around"
+	(constraint hole_clearance (min 0.20mm))
+	(condition "A.Pad_Type == 'NPTH, mechanical' && B.Type != 'track'"))
+
+(rule "PTH to copper, inner layers"
+	(constraint hole_clearance (min 0.3mm))
+	(layer inner)
+	(condition "A.isPlated() && A.Type != 'Via'"))
+
+(rule "PTH to Track clearance"
+	(constraint hole_clearance (min 0.35mm))
+	# Absolute maximum (jlc): 0.28
+	(condition "A.isPlated() && A.Type != 'Via' && B.Type == 'track'"))
+
+# ----------------------------------- Board Outlines (PICK ONE)
+#Default Routed Edge Clearance
+# (rule "Trace to Outline"
+# 	(constraint edge_clearance (min 0.3mm))
+# 	(condition "A.Type == 'track'"))
+
+#Special Clearance for V-Score Edges
+(rule "Trace to V-Cut"
+	(constraint edge_clearance (min 0.4mm))
+	(condition "A.Type == 'track'"))
+
+# ----------------------------------- Silkscreen --------------------------
+(rule "Minimum Text"
+	(constraint text_thickness (min 0.1mm))
+	# (JLC Minimum text height 1mm)
+	# (constraint text_height (min 1mm))
+	# (JLC Produces 0.6 without problems)
+	(constraint text_height (min 0.4mm))
+	(layer "?.Silkscreen"))
+
+#JLCPCB pad to silkscreen clearance rule is actually 0.15mm, but KiCad libraries violate that slightly, so JLC will have to deal with it.
+(rule "Pad to Silkscreen"
+	(constraint silk_clearance (min 0.14mm))
+	(layer outer)
+	(condition "A.Type == 'pad' && (B.Type == 'text' || B.Type == 'graphic')"))

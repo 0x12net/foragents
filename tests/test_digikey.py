@@ -5,7 +5,8 @@ import zipfile
 
 from util import FIXTURES, load
 
-dk = load("kicad-footprint-create", "digikey")
+dk = load("shared", "digikey")
+ds = load("shared", "datasheet")
 
 
 def fixture(name):
@@ -61,9 +62,9 @@ class Urls(unittest.TestCase):
         self.assertEqual(dk.https("//mm.digikey.com/a.pdf"), "https://mm.digikey.com/a.pdf")
 
     def test_challenge_page_is_not_a_file(self):
-        self.assertTrue(dk.is_page(b"<!DOCTYPE html><html><title>Challenge Validation</title>"))
-        self.assertFalse(dk.is_page(b"ISO-10303-21;\nHEADER;"))
-        self.assertFalse(dk.is_page(b"%PDF-1.4"))
+        self.assertTrue(ds.is_page(b"<!DOCTYPE html><html><title>Challenge Validation</title>"))
+        self.assertFalse(ds.is_page(b"ISO-10303-21;\nHEADER;"))
+        self.assertFalse(ds.is_page(b"%PDF-1.4"))
 
 
 class DocFiles(unittest.TestCase):

@@ -27,9 +27,10 @@ Ideas from a review of public KiCad agent skills and MCP servers, 2026-12-13. Ev
 
 ## 1. Fixes
 
-### 1.1 kici: the two `fab.py` fixes
+### 1.1 kici: the `fab.py` fixes
 - **Problem**: `fab.py` now passes `--exclude-dnp` to `pcb export pos` and `--check-zones` to `pcb export gerbers`; kici `scripts/kicadRelease.sh` (4ad90db) does not, so CI still places DNP parts and plots a stale zone fill. Verified on 10.0.8: a DNP part's row disappears from the CPL; `--check-zones` changed `F_Cu` of a board with a stale fill and left the board file untouched.
-- **Do**: add both flags in kici (its image is `kicad:10.0`, which has them), then drop the "Ahead of kici" note from the `fab.py` header and the sentence in kicad-cli SKILL.md "Production files".
+- **Also ahead of kici** (list at the top of `fab.py`): inner layers from In7 in the zip, column names changed only in the header line, a CPL correction table without a final line break, a failed run when the team's table is missing or broken.
+- **Do**: make the same changes and add both flags in kici (its image is `kicad:10.0`, which has them), then drop the "Ahead of kici" note from the `fab.py` header and the sentence in kicad-cli SKILL.md "Production files".
 
 ## 2. Confirmed, affects the team template
 
@@ -46,7 +47,7 @@ Ideas from a review of public KiCad agent skills and MCP servers, 2026-12-13. Ev
 
   A per-pad clearance override still wins over the rule. `"pad to pad clearance (without hole, different nets)"` and `"Pad to Track clearance"` have the same form, so they override the class for their pairs too (not tested separately).
 - **Impact**: none while every class has the fab minimum (the template's classes are all 0.127 mm); a project that adds a class with a larger clearance (mains, HV, RF) gets no error for that class on track pairs.
-- **Do** (hardware-template, the team decides which): move the fab minimum to Board Setup → Constraints and delete the custom `clearance` rules, or limit them to the `Default` class. Then update the kicad-cli warning.
+- **Decided by the owner (2026-12-27)**: no general track width, track spacing and pad to pad rules in `.kicad_dru` of new projects; the limits are in Board Setup → Constraints, their list stays as comments. Checked with KiCad 10.0.8: everything they caught is still reported, plus class clearances and thin pairs. 0x12net/hardware-template still has the rules. `"Pad to Track clearance"` removed too, for the same reason.
 - **Later**: `check` could warn when a `clearance` rule without `NetClass` in its condition meets a class whose clearance is above the rule's (part of the `.kicad_dru` lint, 3.12).
 - **Source**: [kicad-thai jlcpcb-2layer.kicad_dru header](https://github.com/Boom-Vitt/kicad-thai/blob/84c0c875186202616993891bcbbd395933703fea/skills/kicad-check/assets/rules/jlcpcb-2layer.kicad_dru#L1-L12). Optional: their [mains-220v-addon.kicad_dru](https://github.com/Boom-Vitt/kicad-thai/blob/84c0c875186202616993891bcbbd395933703fea/skills/kicad-check/assets/rules/mains-220v-addon.kicad_dru) (IEC 62368-1 creepage/clearance by net class).
 
@@ -76,7 +77,7 @@ Ideas from a review of public KiCad agent skills and MCP servers, 2026-12-13. Ev
 - **What**: symbol pin numbers from a `kicadxml` netlist against footprint pad numbers, taken from the board (matched by reference) or from `.pretty` directories (matched by footprint name). Reports per reference "pin without pad" (cannot connect: wrong symbol or pin map) and "pad without pin" (left unconnected: explain each, such as shield tabs). Skips `#PWR`/`#FLG`, `exclude_from_board`, and pads with an empty number. Exit codes as 3.1.
 - **Why**: catches a symbol/footprint mismatch before the board, for example the `SH` vs `20..23` pin numbering we hit when porting HDMI/USB-C connectors.
 - **Source**: [check_pin_pad.py](https://github.com/John-owo/pcb-agent-workflow/blob/b2936db280d693a3877d13236d1619866ed19d47/skills/readable-schematic-layout/scripts/check_pin_pad.py) (185 lines, stdlib, MIT). Input: `kicad-cli sch export netlist --format kicadxml`.
-- **Where**: `kicad.py pinpad` in kicad-cli; mention it in the symbol and footprint skills and in kicad-project-create `references/port.md` (step 4).
+- **Where**: `kicad.py pinpad` in kicad-cli; mention it in the symbol and footprint skills and in kicad-project `references/port.md` (step 4).
 
 ### 3.3 `fab.py` output checks
 - **What**:
@@ -139,7 +140,7 @@ Ideas from a review of public KiCad agent skills and MCP servers, 2026-12-13. Ev
   - `voltage-divider`;
   - `power-budget` (CSV).
 - **Source**: [claude-pcb-designer scripts/pcbcalc.py](https://github.com/SPREsxm/claude-pcb-designer/blob/d808009800f78fa37bc13c009cf6070301d34c23/scripts/pcbcalc.py) (stdlib, MIT).
-- **Where**: a new skill (`pcb-calc`) or kicad-project `calc/`. The team's impedance values come from JLC stackup calculations in `calc/`; the calculator must not replace those.
+- **Where**: a new skill (`pcb-calc`) or kicad-project. The team's impedance values come from JLC stackup calculations in `docs/impedance.md`; the calculator must not replace those.
 - **Later**: DC current density and voltage drop per net from the `.kicad_pcb`, with a heatmap. [kicad-pcb-workflow current_check.py](https://github.com/hminhphi/kicad-pcb-workflow/blob/7d457ccd2f8246f9cb9e9ef71db79e9de0bae45d/skills/pcb-current-check/scripts/current_check.py); needs pcbnew, numpy, PyMuPDF; F.Cu/B.Cu only.
 
 ### 3.9 Release freshness and manifest
@@ -172,9 +173,8 @@ Ideas from a review of public KiCad agent skills and MCP servers, 2026-12-13. Ev
 - **Diff of two analysis runs** ("what changed between vA.B.C tags"): [kicad-happy diff_analysis.py](https://github.com/aklofas/kicad-happy/blob/6b9767e19979cdef91631573753b1547efdbeab9/skills/kicad/scripts/diff_analysis.py).
 - **Placement audit**: pin-to-decoupler distance, decouplers turned the wrong way, GND pads with no via site, blocked fan-out. [kistack layout-placement/scripts/placement_audit.py](https://github.com/BackplaneWorks/kistack/blob/c42eda61158cc935b06098b94a542763be0ef804/skills/layout-placement/scripts/placement_audit.py) (MIT plus a logo clause; needs a running KiCad).
 - **Symbol stock check against supplier pin data**: pin numbers equal pad numbers; reject permuted pinouts and supply/ground swaps. [copper parts/stock.py](https://github.com/claynicholson/copper-kicad-mcp/blob/0c1b033c7b00eb4962af7b4404d2fb2b78671edf/src/copper_kicad/parts/stock.py). Large effort.
-- **jlcpcb-parts-search**:
-  - Drop `C99…` results (customer-consigned parts).
-  - Fallback source jlcsearch.tscircuit.com, retrying on "D1 overloaded".
+- **kicad-bom**:
+  - Drop `C99…` results (customer-consigned parts) in `search` too; `bom.py` (lookup by MPN) already does.
   - LCSC retail detail endpoint `wmsc.lcsc.com/ftps/wm/product/detail?productCode=`.
 
   [copper parts/search.py](https://github.com/claynicholson/copper-kicad-mcp/blob/0c1b033c7b00eb4962af7b4404d2fb2b78671edf/src/copper_kicad/parts/search.py), [parts/sourcing.py](https://github.com/claynicholson/copper-kicad-mcp/blob/0c1b033c7b00eb4962af7b4404d2fb2b78671edf/src/copper_kicad/parts/sourcing.py). An undocumented API needs team approval (AGENTS.md, Security).
@@ -261,7 +261,7 @@ Every checker gets a known-bad case: a deliberate short or open, an orphan desig
 
 | Fact | Where to record | Source |
 |---|---|---|
-| KiCad 5 tokens left in the board's `(setup …)` (`trace_min`, `via_min_size`, `user_via`…) set "legacy settings loaded", and KiCad 10 then ignores the `.kicad_pro` board settings | kicad-project-create `port.md`; kicad-cli check warning | [kicad-happy pcb/dfm.py L29-49](https://github.com/aklofas/kicad-happy/blob/6b9767e19979cdef91631573753b1547efdbeab9/skills/kicad/scripts/pcb/dfm.py#L29-L49) (cites `pcb_io_kicad_sexpr_parser.cpp`, `board.cpp`) |
+| KiCad 5 tokens left in the board's `(setup …)` (`trace_min`, `via_min_size`, `user_via`…) set "legacy settings loaded", and KiCad 10 then ignores the `.kicad_pro` board settings | kicad-project `port.md`; kicad-cli check warning | [kicad-happy pcb/dfm.py L29-49](https://github.com/aklofas/kicad-happy/blob/6b9767e19979cdef91631573753b1547efdbeab9/skills/kicad/scripts/pcb/dfm.py#L29-L49) (cites `pcb_io_kicad_sexpr_parser.cpp`, `board.cpp`) |
 | KiCad 10.0.0–10.0.6: zone fill can short THT pins and pads of other nets (#25141, #25670) | kicad-cli warning, capability probe (3.11) | copper `docs/COMPATIBILITY.md` |
 | `pcbnew.LoadBoard` does not load net classes from `.kicad_pro`; `SaveBoard` can write stale `net_settings` back over it: edit `.kicad_pro` as JSON | kicad-cli "Board edits (pcbnew)" section | [KiCAD-MCP-Server utils/project_settings_guard.py](https://github.com/mixelpixx/KiCAD-MCP-Server/blob/efb5ad6bfc19a165d156dc3615525d3f474d4acd/python/utils/project_settings_guard.py) |
 | A sheet used twice needs a symbol instance `(path …)` per use, each with its own reference; otherwise the netlist drops one part and duplicates another, and ERC says nothing (10.0.5) | kicad-cli warning | KiCAD-MCP-Server [docs/KNOWN_ISSUES.md](https://github.com/mixelpixx/KiCAD-MCP-Server/blob/efb5ad6bfc19a165d156dc3615525d3f474d4acd/docs/KNOWN_ISSUES.md), [docs/HEADLESS_AUTHORING.md](https://github.com/mixelpixx/KiCAD-MCP-Server/blob/efb5ad6bfc19a165d156dc3615525d3f474d4acd/docs/HEADLESS_AUTHORING.md) |

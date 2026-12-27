@@ -20,96 +20,37 @@ Network: api.digikey.com (token, details, media: cached in <data>/digikey/<MPN>.
 re-reads); `model`/`docs` one GET per file to the manufacturer's host, with a size limit.
 Exit codes: 0 ok, 1 not found / several candidates / nothing to download (listed), 2 error
 (no credentials, network, API).
-
-Source: shared/digikey.py at the repository root. The copies in skills/*/scripts/ are written by
-tools/sync_shared.py: edit the source, then run it.
 """
 import argparse
 import json
-import os
 import re
-import shutil
-import subprocess
 import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+import http.client
 import zipfile
+import zlib
 from io import BytesIO
 from pathlib import Path
 
 
-def _data_dir():
-    """--data=<dir> anywhere in argv (SKILL.md passes ${CLAUDE_PLUGIN_DATA}: Bash commands never get it as a
-    variable), else $CLAUDE_PLUGIN_DATA, else the plugin's standard data dir, the same path Claude Code
-    gives the plugin (scripts run by hand, tests, a skill outside the plugin). Taken out of argv and put
-    into the environment, so scripts imported later (klt) and child processes use the same dir."""
-    for i, arg in enumerate(sys.argv[1:], 1):
-        if arg.startswith("--data="):
-            del sys.argv[i]
-            if arg[7:]:  # empty: the skill runs outside a plugin, ${CLAUDE_PLUGIN_DATA} expanded to ""
-                os.environ["CLAUDE_PLUGIN_DATA"] = arg[7:]
-            break
-    if os.environ.get("CLAUDE_PLUGIN_DATA"):
-        return Path(os.environ["CLAUDE_PLUGIN_DATA"])
-    config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
-    return config / "plugins" / "data" / "foragents-0x12net"  # <plugin>-<marketplace>: plugin.json, marketplace.json
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from part_numbers import norm_mpn as norm, safe_name  # noqa: E402
+from script_runtime import DATA, SECRETS, UA, die, read_json, run, secret, write_atomic  # noqa: E402
+from datasheet import (CFFI, NET_VENV, PDF_MAX_MB, cmd_setup, fetch, is_pdf,  # noqa: E402
+                       reexec_in_net_venv)
 
-
-DATA = _data_dir()
 PROD, SANDBOX = "https://api.digikey.com", "https://sandbox-api.digikey.com"
-UA = "Mozilla/5.0 (X11; Linux x86_64) foragents"
-STEP_MAX_MB, PDF_MAX_MB = 60, 40
-NET_VENV = DATA / "net-venv"
-NET_OK = NET_VENV / ".installed"           # holds CFFI after a complete install
-NET_FAILED = DATA / "net-venv.failed"      # automatic setup waits a day after a failure
-NET_LOCK = DATA / "net-venv.lock"          # one install at a time (two sessions starting)
-NET_LOG = DATA / "net-venv-setup.log"
-CFFI = "curl_cffi==0.17.1"  # pinned: verified with Molex and Würth
+STEP_MAX_MB = 60
 LOCALE = {"X-DIGIKEY-Locale-Site": "US", "X-DIGIKEY-Locale-Language": "en", "X-DIGIKEY-Locale-Currency": "USD"}
 # Media kinds that matter for a symbol, footprint or model; the rest is only counted.
 SHOWN = ["Datasheets", "Product Drawings", "3D Drawings", "Other Related Documents", "CAD Models", "EDA Models",
          "Product Photos", "360 Product Photos"]
-SECRETS = DATA / "secrets.env"
 NO_CREDS = ("DIGIKEY_CLIENT_ID / DIGIKEY_CLIENT_SECRET not set. They come from the user's own DigiKey API app "
             "(developer.digikey.com, Product Information v4). The user writes them into " + str(SECRETS) +
             " (chmod 600) or the environment; never into a repository, never through the agent. "
             "Without them: LCSC and the datasheet.")
-
-
-def secret(name):
-    """A value from the environment, else from <data>/secrets.env. Values are never printed."""
-    if os.environ.get(name):
-        return os.environ[name].strip()
-    try:
-        text = SECRETS.read_text(encoding="utf-8")
-    except OSError:
-        return ""
-    if os.name == "posix" and SECRETS.stat().st_mode & 0o077 and not secret.warned:
-        secret.warned = True
-        print(f"WARNING: {SECRETS} is readable by others: chmod 600 it", file=sys.stderr)
-    for line in text.splitlines():
-        k, eq, v = line.strip().removeprefix("export ").partition("=")
-        if eq and k.strip() == name:
-            return v.strip().strip("'\"")
-    return ""
-
-
-secret.warned = False
-
-
-def die(msg, code=2):
-    print(f"ERROR: {msg}", file=sys.stderr)
-    sys.exit(code)
-
-
-def norm(pn):
-    """MPN for comparison: case, spaces and punctuation ignored (Molex 105017-0001 = 1050170001)."""
-    return re.sub(r"[^0-9A-Z]", "", pn.upper())
-
-
-def safe_name(pn):
-    return re.sub(r"[^0-9A-Za-z._+-]", "_", pn).strip("._") or "part"
 
 
 def https(url):
@@ -149,7 +90,7 @@ def request(url, data=None, headers=None, form=False):
                 403: "this API app has no access to Product Information v4",
                 429: "rate limit reached: wait (Retry-After: " + str(e.headers.get("Retry-After", "?")) + " s)"}
         die(f"DigiKey HTTP {e.code}: {hint.get(e.code, detail)}")
-    except (urllib.error.URLError, TimeoutError) as e:
+    except (OSError, http.client.HTTPException) as e:
         die(f"DigiKey: {getattr(e, 'reason', e)}; no network? continue with LCSC and the datasheet")
     except ValueError:
         die("DigiKey answered with something other than JSON; the API changed?")
@@ -202,11 +143,25 @@ def clean(prod):
     return p
 
 
+def has_key():
+    return bool(secret("DIGIKEY_CLIENT_ID") and secret("DIGIKEY_CLIENT_SECRET"))
+
+
+def cache_file(query):
+    return DATA / "digikey" / f"{safe_name(norm(query))}.json"
+
+
+def cached(query):
+    """The saved record, or None (also when an interrupted run left half of it)."""
+    rec = read_json(cache_file(query))
+    return rec if rec and rec.get("product") else None
+
+
 def find(query, refresh=False):
     """-> {"query", "product", "media"} for the one part the query names; exit 1 with a list if several."""
-    cache = DATA / "digikey" / f"{safe_name(norm(query))}.json"
-    if cache.exists() and not refresh:
-        return json.loads(cache.read_text(encoding="utf-8"))
+    cache = cache_file(query)
+    if not refresh and (rec := cached(query)):
+        return rec
     api = Api()
     prod = api.details(query.strip())
     if prod is None:
@@ -224,7 +179,7 @@ def find(query, refresh=False):
     rec = {"query": query.strip(), "product": clean(prod),
            "media": api.media(dk[0] if dk else prod["ManufacturerProductNumber"])}
     cache.parent.mkdir(parents=True, exist_ok=True)
-    cache.write_text(json.dumps(rec, ensure_ascii=False, indent=1), encoding="utf-8")
+    write_atomic(cache, json.dumps(rec, ensure_ascii=False, indent=1))
     return rec
 
 
@@ -242,8 +197,9 @@ def media_groups(media):
     out = {}
     for m in media:
         url = https(m.get("Url") or "")
-        if url and (m.get("Title"), url) not in out.get(m.get("MediaType"), []):
-            out.setdefault(m.get("MediaType") or "?", []).append((m.get("Title") or "", url))
+        kind, entry = m.get("MediaType") or "?", (m.get("Title") or "", url)
+        if url and entry not in out.get(kind, []):
+            out.setdefault(kind, []).append(entry)
     return out
 
 
@@ -311,72 +267,6 @@ def print_part(rec):
 
 # ---------- downloads ----------
 
-def have_cffi():
-    try:
-        import curl_cffi  # noqa: F401
-        return True
-    except ImportError:
-        return False
-
-
-def fetch_urllib(url, max_mb):
-    """-> (bytes or None, error, blocked): blocked = the site may only reject scripts."""
-    req = urllib.request.Request(url, headers={"User-Agent": UA})
-    try:
-        with urllib.request.urlopen(req, timeout=30) as r:
-            if int(r.headers.get("Content-Length") or 0) > max_mb * 2 ** 20:
-                return None, f"larger than {max_mb} MB (--max-mb)", False
-            data = r.read(max_mb * 2 ** 20 + 1)
-    except urllib.error.HTTPError as e:
-        return None, f"HTTP {e.code}", e.code in (401, 403, 429)
-    except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
-        return None, str(getattr(e, "reason", e)), True
-    return data, "", is_page(data)
-
-
-def fetch_cffi(url, max_mb):
-    """The same download as Chrome's TLS handshake; no JavaScript, cookies of this request only."""
-    from curl_cffi import requests as cr
-    try:
-        r = cr.get(url, impersonate="chrome", timeout=40, stream=True)
-        if r.status_code >= 400:
-            return None, f"HTTP {r.status_code}" + (" (the link on DigiKey is stale?)" if r.status_code == 404 else "")
-        if int(r.headers.get("Content-Length") or 0) > max_mb * 2 ** 20:
-            return None, f"larger than {max_mb} MB (--max-mb)"
-        data = bytearray()
-        for chunk in r.iter_content():
-            data.extend(chunk)
-            if len(data) > max_mb * 2 ** 20:
-                return None, f"larger than {max_mb} MB (--max-mb)"
-        return bytes(data), ""
-    except Exception as e:  # curl errors: refused, reset, timeout
-        return None, str(e).split(". See")[0][:160]
-
-
-def fetch(url, max_mb):
-    """A manufacturer file: curl_cffi when set up (Molex and Würth reject urllib, Molex only after a
-    30 s timeout), else urllib. -> (bytes or None, error)."""
-    if have_cffi():
-        data, err = fetch_cffi(url, max_mb)
-        if data is not None and is_page(data):
-            return None, "a web page instead of the file (JavaScript check or login)"
-        return data, err
-    data, err, blocked = fetch_urllib(url, max_mb)
-    if data is not None and len(data) > max_mb * 2 ** 20:
-        return None, f"larger than {max_mb} MB (--max-mb)"
-    if data is not None and not blocked:
-        return data, ""
-    if not blocked:
-        return None, err
-    return None, (f"{err or 'a web page instead of the file'} (the site rejects scripts: "
-                  "`digikey.py setup --yes` with the user's permission makes such downloads work)")
-
-
-def is_page(data):
-    """HTML where a file was expected: Würth answers with a browser challenge, others with a login."""
-    return data.lstrip()[:15].lower().startswith((b"<!doctype html", b"<html"))
-
-
 def unzip_step(data, max_mb):
     """The STEP inside a zip -> (bytes, member name) or (None, reason)."""
     try:
@@ -389,16 +279,15 @@ def unzip_step(data, max_mb):
     i = max(steps, key=lambda i: i.file_size)  # several: the full model, not a simplified one
     if i.file_size > max_mb * 2 ** 20:
         return None, f"STEP in the zip larger than {max_mb} MB (--max-mb)"
-    return z.read(i), i.filename
+    try:
+        return z.read(i), i.filename
+    except (zipfile.BadZipFile, zlib.error, RuntimeError, NotImplementedError, EOFError) as e:
+        return None, f"damaged or encrypted zip ({e})"
 
 
 def step_box_text(path):
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-    try:
-        import lcsc  # noqa: E402 (copied next to this script)
-    except ImportError:
-        return ""
-    b = lcsc.step_box(path.read_text(encoding="utf-8", errors="replace"))
+    import easyeda
+    b = easyeda.step_box(path.read_text(encoding="utf-8", errors="replace"))
     return f", {b[3] - b[0]:.2f} x {b[4] - b[1]:.2f} x {b[5] - b[2]:.2f} mm (model axes)" if b else ""
 
 
@@ -425,7 +314,9 @@ def cmd_model(a):
             print(f"  {t} | {u}")
     t, u = steps[0]
     out = DATA / "models" / f"{safe_name(mpn)}.step"
-    if not out.exists() or a.refresh:
+    source = out.with_name(out.name + ".url")  # where the saved file came from: --url may name another one
+    saved = source.read_text(encoding="utf-8") if source.exists() else None
+    if not out.exists() or a.refresh or (saved != u if saved or a.url else False):
         data, err = fetch(u, a.max_mb)
         if data is None:
             die(f"{u}: {err}. The user downloads it in a browser: give the link", 1)
@@ -437,7 +328,8 @@ def cmd_model(a):
         if not data.lstrip().startswith(b"ISO-10303-21"):
             die(f"{u}: not a STEP file (a page?): give the user the link", 1)
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_bytes(data)
+        write_atomic(out, data)
+        write_atomic(source, u)
     print(f"{out} ({out.stat().st_size // 1024} KB) from {u}{step_box_text(out)}")
     print("manufacturer axes: expect an offset/rotation in the footprint (3d-model.md, Verify)")
 
@@ -447,126 +339,48 @@ def doc_files(want):
     kind in front (Molex: datasheet and drawing are both `<MPN>_sd.pdf` at different paths)."""
     out, used = [], set()
     for kind, u in want:
-        name = safe_name(Path(urllib.parse.unquote(urllib.parse.urlsplit(u).path)).name) or kind
-        name = name if name.lower().endswith(".pdf") else name + ".pdf"
-        if name in used:
-            name = f"{kind.replace(' ', '-')}_{name}"
+        label = safe_name(kind.replace(" ", "-"))
+        name = safe_name(Path(urllib.parse.unquote(urllib.parse.urlsplit(u).path)).name or label)
+        name = base = name if name.lower().endswith(".pdf") else name + ".pdf"
+        n = 1
+        while name in used:
+            name = f"{label}{n if n > 1 else ''}_{base}"
+            n += 1
         used.add(name)
         out.append((kind, u, name))
     return out
 
 
+def download(want, rec, max_mb, refresh=False):
+    """[(kind, url)] of one part -> [(kind, url, path or None, error)] in <data>/datasheets/<MPN>/."""
+    folder, out = DATA / "datasheets" / safe_name(rec["product"]["ManufacturerProductNumber"]), []
+    for kind, u, name in doc_files(want):
+        path = folder / name
+        if refresh or not path.exists():
+            data, err = fetch(u, max_mb)
+            if not is_pdf(data):
+                out.append((kind, u, None, err or "not a PDF"))
+                continue
+            folder.mkdir(parents=True, exist_ok=True)
+            write_atomic(path, data)
+        out.append((kind, u, path, ""))
+    return out
+
+
 def cmd_docs(a):
     rec = find(a.pn, a.refresh)
-    mpn = rec["product"]["ManufacturerProductNumber"]
     groups = media_groups(rec["media"])
     want = [("datasheet", u) for u in datasheets(rec)[:1 if not a.all else None]]
     for kind, label in (("Product Drawings", "drawing"), ("3D Drawings", "3D drawing")):
         want += [(label, u) for _, u in groups.get(kind, []) if u not in {w for _, w in want}]
     if not want:
-        die(f"{mpn}: no datasheet or drawing links on DigiKey", 1)
-    folder = DATA / "datasheets" / safe_name(mpn)
+        die(f"{rec['product']['ManufacturerProductNumber']}: no datasheet or drawing links on DigiKey", 1)
     failed = 0
-    for kind, u, name in doc_files(want):
-        out = folder / name
-        if out.exists() and not a.refresh:
-            print(f"{kind}: {out} (cached)")
-            continue
-        data, err = fetch(u, a.max_mb)
-        if data is None or not data.lstrip()[:5] == b"%PDF-":
-            failed += 1
-            print(f"{kind}: {u}: {err or 'not a PDF'}. The user downloads it in a browser: give the link; "
-                  "or search the title for a copy")
-            continue
-        folder.mkdir(parents=True, exist_ok=True)
-        out.write_bytes(data)
-        print(f"{kind}: {out} ({len(data) // 1024} KB) from {u}")
+    for kind, u, path, err in download(want, rec, a.max_mb, a.refresh):
+        failed += bool(err)
+        print(f"{kind}: {u}: {err}. LCSC may have a copy (`datasheet.py C<n>`); else the user downloads it in a "
+              "browser: give the link" if err else f"{kind}: {path} ({path.stat().st_size // 1024} KB) from {u}")
     sys.exit(1 if failed else 0)
-
-
-def venv_py():
-    return NET_VENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-
-
-def net_ready():
-    try:
-        return NET_OK.read_text(encoding="utf-8").strip() == CFFI and venv_py().exists()
-    except OSError:
-        return False
-
-
-def fresh(path, seconds):
-    import time
-    try:
-        return time.time() - path.stat().st_mtime < seconds
-    except OSError:
-        return False
-
-
-def install():
-    """Create the venv and install CFFI; marker on success, failure note otherwise. -> error or ""."""
-    py = venv_py()
-    try:
-        NET_OK.unlink(missing_ok=True)
-        if not py.exists():
-            if shutil.which("uv"):
-                subprocess.run(["uv", "venv", "-q", "--python", sys.executable, str(NET_VENV)], check=True)
-            else:
-                subprocess.run([sys.executable, "-m", "venv", str(NET_VENV)], check=True)
-        pip = (["uv", "pip", "install", "-q", "--python", str(py)] if shutil.which("uv")
-               else [str(py), "-m", "pip", "install", "-q"])
-        subprocess.run(pip + [CFFI], check=True)
-        subprocess.run([str(py), "-I", "-c", "import curl_cffi"], check=True)
-    except (subprocess.CalledProcessError, OSError) as e:
-        NET_FAILED.write_text(str(e), encoding="utf-8")
-        return str(e)
-    NET_OK.write_text(CFFI, encoding="utf-8")
-    NET_FAILED.unlink(missing_ok=True)
-    return ""
-
-
-def cmd_setup(a):
-    """--yes: install now. --auto (the plugin's SessionStart hook): silent; installs in the background
-    when missing or the pin changed, at most once a day after a failure."""
-    if a.auto:  # silent whatever happens: the hook's output would go into the agent's context
-        if net_ready() or fresh(NET_FAILED, 86400) or fresh(NET_LOCK, 900):
-            return
-        try:
-            DATA.mkdir(parents=True, exist_ok=True)
-            NET_LOCK.write_text(str(os.getpid()), encoding="utf-8")
-            with open(NET_LOG, "w", encoding="utf-8") as log:
-                subprocess.Popen([sys.executable, "-I", str(Path(__file__).resolve()), "setup", "--background"],
-                                 stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
-        except OSError:
-            pass
-        return
-    if a.background:
-        try:
-            err = install()
-            print(f"setup failed: {err}" if err else f"{CFFI} in {NET_VENV}")
-        finally:
-            NET_LOCK.unlink(missing_ok=True)
-        return
-    if not a.yes:
-        die(f"setup creates {NET_VENV} and installs {CFFI} (~10 MB from PyPI) for manufacturer sites that "
-            "reject plain scripts. The plugin's SessionStart hook does it by itself; by hand: --yes.")
-    try:
-        DATA.mkdir(parents=True, exist_ok=True)
-    except OSError as e:
-        die(f"cannot create the data dir {DATA}: {e.strerror}")
-    err = install()
-    if err:
-        die(f"setup failed: {err}")
-    print(f"{CFFI} in {NET_VENV}")
-
-
-def reexec_in_net_venv():
-    """`model`/`docs` without curl_cffi here: run again with the net-venv Python, if set up."""
-    py = venv_py()
-    if have_cffi() or not net_ready() or os.environ.get("FORAGENTS_NET_VENV"):
-        return
-    os.environ["FORAGENTS_NET_VENV"] = "1"
-    os.execv(str(py), [str(py), "-I", str(Path(__file__).resolve()), *sys.argv[1:]])
 
 
 def main():
@@ -593,4 +407,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    run(main)

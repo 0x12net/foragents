@@ -4,7 +4,6 @@
     "allow": [
       "Bash(tools/check.sh)",
       "Bash(python3 tools/lint_skills.py:*)",
-      "Bash(python3 tools/sync_shared.py --check)",
       "Bash(python3 -m unittest:*)",
       "Bash(claude plugin validate:*)",
       "Bash(git status:*)",

@@ -8,10 +8,10 @@ import unittest
 
 from util import FIXTURES, ROOT, load, require_klt
 
-klt = load("kicad-symbol-create", "klt")
+klt = load("shared", "klt")
 READY = bool(klt.klt_commit()) and klt.venv_state()[0]
-SYM = ROOT / "skills/kicad-symbol-create/scripts/sym.py"
-FP = ROOT / "skills/kicad-footprint-create/scripts/fp.py"
+SYM = ROOT / "skills/kicad-symbol/scripts/sym.py"
+FP = ROOT / "skills/kicad-footprint/scripts/fp.py"
 
 
 def run(*args):

@@ -18,21 +18,21 @@ skills/<name>/
   SKILL.md               # the skill: loaded whole when it triggers
   references/<topic>.md  # material only some tasks need, linked from the step that needs it
   scripts/               # scripts
+  assets/                # files a script copies or fills in (kicad-project)
 hooks/                   # hooks.json + scripts: plugin hooks (stdlib only, fast, silent when not relevant)
-shared/                  # source of files used by several skills (klt.py)
-tools/sync_shared.py     # copies shared/ into the skills; --check in CI
+shared/                  # scripts used by several skills (script_runtime.py, kicad_files.py, digikey.py…)
 tools/lint_skills.py     # checks skills against the mechanical rules of this file
-tools/check.sh           # every automatic check: syntax, shared copies, lint, tests, plugin validate
+tools/check.sh           # every automatic check: syntax, lint, tests, plugin validate
 tests/                   # unittest, stdlib only; fixtures/ with sample inputs
 tests/scenarios/<name>.md  # test scenarios of each skill (see "Checking changes")
 CLAUDE.md                # imports this file: Claude Code reads CLAUDE.md
 ```
 
-**Shared code.** A skill may be installed alone, so it does not import from outside its folder: shared code is copied. Edit the source in `shared/`, then run `python3 tools/sync_shared.py`; never edit a copy in `skills/`. A new shared file gets a line in `SHARED` of that script.
+**Shared code.** The skills are installed only together, as the plugin, so a script used by several skills lies once, in `shared/`; no copies. A tool that belongs to one skill stays there even when another one calls it (`fabsetup.py` of `kicad-fab`, used by `kicad-project`). Scripts find `shared/` from their own path (`parents[3] / "shared"`). A SKILL.md whose commands use a script from outside its folder names the place in Tools (``In `${CLAUDE_PLUGIN_ROOT}/shared/` instead of this skill's `scripts/`: …``) and allows that folder in `allowed-tools`; `tools/lint_skills.py` checks both. A change in `shared/` reaches every skill that uses it: run all tests. Look into `shared/` before writing a helper: `script_runtime.py` (data dir, keys, `run` and `die` for errors, `write_atomic`, caches), `kicad_files.py` (parse and edit KiCad text), `kicad_cli.py` (find kicad-cli), `part_numbers.py` (LCSC, MPN), `datasheet.py` (downloads): one implementation per task. A module is named by what it does: no `common`, no `utils`.
 
 ## Name and description
 
-- **`name`** = folder name = command `/foragents:<name>`. Up to 64 characters: lowercase letters, digits, `-`; no `claude` or `anthropic`. Tool first, then action: `jlcpcb-parts-search`, `kicad-fab-export`.
+- **`name`** = folder name = command `/foragents:<name>`. Up to 64 characters: lowercase letters, digits, `-`; no `claude` or `anthropic`. Tool first, then action: `kicad-bom`, `kicad-fab-export`.
 - **`description`** decides whether the agent loads the skill. Third person; what the skill does **and** when to use it, with the words people use in those situations. Up to 1024 characters; aim for 1–3 sentences, because every skill's description stays in context.
   - Bad: "Helps with footprints."
   - Good: "Creates KiCad footprints from a datasheet with the official generators. Use when a footprint is missing ("make a footprint for TPS62130", "QFN-24 land pattern") or must be checked against KLC."
@@ -68,7 +68,7 @@ Omit a section the skill does not need; add no others.
 - **Rules**: numbered, numbering continuous across both groups; each starts with a **bold name** and says why. A rule that needs more than ~5 lines moves to a reference; the rule keeps one line and the link. Two groups:
   - **`### Actions`**: what the agent does and does not do: writing files, downloads, remote actions (push, tags), questions to ask, choices that belong to the owner (target library), confirmations before an irreversible step.
   - **`### Result`**: what the finished result must satisfy, checkable: dimensions, fields, names, file locations. The last item lists the checker findings that are not faults (KLC, ERC/DRC), as a table with the reason. A skill whose result needs no check (advice, search) may have no Result group.
-- **Tools**: one command block per script, the default invocation first, ready to copy; then exit codes and a `> [!WARNING]` block of pitfalls.
+- **Tools**: first the line that gives the full form of a command (`Commands below are short: …`, the same in every skill; `tools/lint_skills.py` checks it), then one command block per script in the short form, the default invocation first: the full paths would be an eighth of the text. After them exit codes and a `> [!WARNING]` block of pitfalls.
 - **Workflow**: numbered steps; they refer to rules, do not repeat them. A step that needs a reference links it there. The last step checks the result against Rules → Result: check → fix → check again. A skill with several independent tasks (`kicad-cli`) uses one `##` section per task, each with its steps, instead of Workflow.
 - **Report**: what the final message to the user contains, including the Result items not met and why.
 
@@ -85,6 +85,7 @@ Omit a section the skill does not need; add no others.
 - **Strictness matches risk.** Where many ways are fine (reviews, advice), give the goal and the criteria. Where a mistake is costly or hard to undo (writing design files, large downloads, production files), give the exact command or script.
 - **One default way.** Give alternatives only as fallbacks, each with the condition for using it ("if `jlcpcb.py` fails: …").
 - **Explain the reason** for every rule in one phrase: an agent that knows why handles cases the rule does not cover.
+- **Few questions**: a skill asks only what the agent cannot find out (request, open repository, datasheet, a second source) and what is costly or hard to undo; a value with a clear default is applied and listed in the report. The remaining questions go in one message, before the work, each with a recommended answer.
 - Imperative mood, short sentences. Requirements are checkable: "not marked `EOL`", not "reliable".
 - **Refer by name, not number**: "rule **Reuse first**", `references/3d-model.md#verify`. Numbers change when items move.
 - Links only to external sources, to files of the same skill, and to other skills by name.
@@ -93,7 +94,8 @@ Omit a section the skill does not need; add no others.
 ## Scripts
 
 - Put repeated operations in scripts: they are more reliable than instructions and cost fewer tokens.
-- A script handles its own errors: a short message saying what went wrong and what to do next, and a documented exit code, never a bare traceback.
+- A script handles its own errors: a short message saying what went wrong and what to do next, and a documented exit code, never a bare traceback: `script_runtime.run(main)` turns expected failures (files, network, tools, bad input) into a message and exit 2 (`FORAGENTS_DEBUG=1` shows the traceback). Exit 2 is an error, 1 is for findings: a failure must not look like a result.
+- Files of the user and caches are written with `script_runtime.write_atomic`: an interrupted run leaves the old file whole.
 - Stdlib Python unless a package is unavoidable. Every dependency and every network access is listed in `SKILL.md` Tools, because some environments (the Claude API) have no network and cannot install packages.
 - Read-only by default; changing anything requires an explicit flag documented in `SKILL.md` Tools and allowed by its Rules.
 
@@ -105,14 +107,14 @@ Omit a section the skill does not need; add no others.
 
 ## Security
 
-- No tokens, passwords, keys, internal addresses or customer data.
+- No tokens, passwords, keys, internal addresses or customer data. No names of a user's own libraries as a default either: the skills are for any user, a personal default belongs into that user's memory.
 - Third-party skills, scripts or code ported from them: read them in full before adding them or installing them.
-- External services: public endpoints without authentication. An undocumented website API only if the team approved it, without bulk requests, with a fallback source. Approved: `jlcpcb-parts-search` → jlcpcb.com/parts web API; `kicad-footprint-create`, `kicad-symbol-create` → easyeda.com part records and modules.easyeda.com STEP models (`lcsc.py`, one part per call; fallback: the datasheet).
-- Official APIs with the user's own key: from the environment, else from `<data>/secrets.env` (outside the repository, `chmod 600`, written by the user; agents never read, write or print it), never into the repository; without it the script exits 2 and the skill continues without that source. Approved: `kicad-footprint-create`, `kicad-symbol-create` → DigiKey Product Information API v4 (`digikey.py`, `DIGIKEY_CLIENT_ID`/`DIGIKEY_CLIENT_SECRET`).
+- External services: public endpoints without authentication. An undocumented website API only if the team approved it, without bulk requests, with a fallback source. Approved: `kicad-bom` → jlcpcb.com/parts web API (`bom.py`: one request per part of the BOM, answers kept 6 h; fallback: `local.py`, public databases of yaqwsx/jlcparts and Bouni/kicad-jlcpcb-tools); `kicad-footprint`, `kicad-symbol` → easyeda.com part records and modules.easyeda.com STEP models (`easyeda.py`, one part per call; fallback: the datasheet); all three → LCSC datasheet pages, www.lcsc.com/datasheet (`datasheet.py`, one part per call); `kicad-footprint` → LCSC product pages and photos, www.lcsc.com/product-detail and assets.lcsc.com (an additional source for the look of a part, after the datasheet and the manufacturer; opened by the agent, one part per task; fallback: the user gives a photo).
+- Official APIs with the user's own key: from the environment, else from `<data>/secrets.env` (outside the repository, `chmod 600`, written by the user; agents never read, write or print it), never into the repository; without it the script exits 2 and the skill continues without that source. Approved: `kicad-footprint`, `kicad-symbol`, `kicad-bom` → DigiKey Product Information API v4 (`digikey.py`, `DIGIKEY_CLIENT_ID`/`DIGIKEY_CLIENT_SECRET`); `kicad-project` (circuits), `kicad-symbol`, `kicad-footprint` → GitHub REST API (`github.py`, `GITHUB_TOKEN`; without it only the code search is missing).
 - Manufacturer files (datasheets, drawings, STEP) are downloaded with curl_cffi's Chrome TLS fingerprint when it is set up (team decision: Molex and Würth reject plain scripts; the SessionStart hook installs it in the background, `digikey.py setup --auto`), one file per request, one part per call; else urllib. Never solve a JavaScript challenge, CAPTCHA or login, and no bulk downloads: give the user the link.
-- Downloads go only to the data dir: the plugin's `${CLAUDE_PLUGIN_DATA}`, `~/.claude/plugins/data/foragents-0x12net` (persistent across plugin updates; anything inside the plugin folder is lost on update). Scripts run by hand, the tests and a skill outside the plugin use the same path, so there is one data dir per user. Claude Code gives `CLAUDE_PLUGIN_DATA` to hooks and substitutes `${CLAUDE_PLUGIN_DATA}` in SKILL.md, but never sets it for Bash commands. So every script takes `--data=<dir>` (the `_data_dir()` function: out of argv, into the environment for imported scripts and children; empty = the standard path), and every script command in a SKILL.md carries `--data="${CLAUDE_PLUGIN_DATA}"`; `tools/lint_skills.py` checks it. Never write next to scripts or into the user's working folder.
+- Downloads go only to the data dir: the plugin's `${CLAUDE_PLUGIN_DATA}`, `~/.claude/plugins/data/foragents-0x12net` (persistent across plugin updates; anything inside the plugin folder is lost on update). Scripts run by hand and the tests use the same path, so there is one data dir per user. Claude Code gives `CLAUDE_PLUGIN_DATA` to hooks and substitutes `${CLAUDE_PLUGIN_DATA}` in SKILL.md, but never sets it for Bash commands. So every script takes `--data=<dir>` (`import script_runtime`: out of argv, into the environment for imported scripts and children; empty = the standard path), and the full form of the commands in every SKILL.md carries `--data="${CLAUDE_PLUGIN_DATA}"`; `tools/lint_skills.py` checks it. Never write next to scripts or into the user's working folder.
 - Dependencies a script needs on every run go into the data dir from the plugin's SessionStart hook (`digikey.py setup --auto`: silent, in the background, once a day at most after a failure), with the same `--data` as the skills.
-- Datasheets of parts in the task: no separate permission, with a size limit. Large data (databases, catalogs, archives): only with explicit permission; the script requires `--yes` and the skill's Rules forbid running it without permission.
+- Datasheets of parts in the task: no separate permission, with a size limit. Tools and data a task needs, up to 100 MB (proposal): no question, `--yes` in the script, named in the report. Larger (CadQuery, ~1.7 GB): only with explicit permission, and the skill's Rules forbid running it without; permission for a data set covers its later updates (`local.py update`).
 
 ## Checking changes
 
@@ -124,7 +126,7 @@ Omit a section the skill does not need; add no others.
 
 **Every change:**
 
-1. `tools/check.sh` ends with `OK`: syntax, shared copies, `tools/lint_skills.py`, unit tests, `claude plugin validate .` (warnings about `version`, `LICENSE`, icon, and `CLAUDE.md` not loaded as plugin context are fine: it is for work in this repository). Tests that need kicad-library-tools are skipped without it (`klt.py setup --yes`); CI sets it up and runs them. While you edit a skill, the hook in `.claude/settings.json` runs the lint after each edit and returns its findings.
+1. `tools/check.sh` ends with `OK`: syntax, `tools/lint_skills.py`, unit tests, `claude plugin validate .` (warnings about `version`, `LICENSE`, icon, and `CLAUDE.md` not loaded as plugin context are fine: it is for work in this repository). Tests that need kicad-library-tools are skipped without it (`klt.py setup --yes`); CI sets it up and runs them. While you edit a skill, the hook in `.claude/settings.json` runs the lint after each edit and returns its findings.
 2. The trigger prompts from the scenarios: the skill loads on the first ones and stays off on the similar ones.
 3. A real task; check the result against the skill's Rules → Result.
 4. A script with non-trivial logic (geometry, parsing of foreign formats, comparison) gets a test for the changed logic: a pure function on a fixture, or an end-to-end run in `tests/test_generators.py`. Wrappers around a CLI and flags get none: a real run checks them, and a test that a string is there only adds upkeep. Tests check scripts; scenarios check skills.
@@ -150,5 +152,6 @@ The plugin is published through the team's own marketplace: the GitHub repositor
 Skills follow these; when one changes, update the skills. A script ported from one names the source commit in its header.
 
 - [0x12net/handbook](https://github.com/0x12net/handbook): team standards.
-- [0x12net/hardware-template](https://github.com/0x12net/hardware-template): hardware repository template; `kicad-project-create` reads its README at run time.
-- [0x12net/kici](https://github.com/0x12net/kici): team KiCad CI; `kicad-cli/scripts/fab.py` ← `scripts/kicadRelease.sh`.
+- New hardware repositories: `skills/kicad-project/assets/` and `create.py`, taken over from 0x12net/hardware-template (836d196 and its issue forms of 2026-12-27). The skills no longer read that repository: change the assets here.
+- JLCPCB impedance calculator ([page](https://jlcpcb.com/pcb-impedance-calculator/)): stackups, materials and trace settings in `kicad-fab/scripts/impedance/jlc_stackups.json`, a snapshot with its date in `source`; skills do not call the calculator's API.
+- [0x12net/kici](https://github.com/0x12net/kici): team KiCad CI; `kicad-cli/scripts/fab.py` ← `scripts/kicadRelease.sh`. `kicad-bom/scripts/bom.py` ← `tools/bomverifier` (JLCPCB and DigiKey only).

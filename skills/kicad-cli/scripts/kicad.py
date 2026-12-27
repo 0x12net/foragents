@@ -2,9 +2,11 @@
 """kicad-cli helper: find the binary, run ERC/DRC, summarize JSON reports.
 
 Read-only: never writes into the project; reports go to <data>/kicad/ (the plugin's data dir).
+Exit codes: 0 clean or identical, 1 errors or differences, 2 wrong input or no kicad-cli, 3 kicad-cli failed.
 """
 import argparse
 import collections
+import hashlib
 import json
 import os
 import re
@@ -15,57 +17,12 @@ import sys
 from pathlib import Path
 
 
-def _data_dir():
-    """--data=<dir> anywhere in argv (SKILL.md passes ${CLAUDE_PLUGIN_DATA}: Bash commands never get it as a
-    variable), else $CLAUDE_PLUGIN_DATA, else the plugin's standard data dir, the same path Claude Code
-    gives the plugin (scripts run by hand, tests, a skill outside the plugin). Taken out of argv and put
-    into the environment, so scripts imported later (klt) and child processes use the same dir."""
-    for i, arg in enumerate(sys.argv[1:], 1):
-        if arg.startswith("--data="):
-            del sys.argv[i]
-            if arg[7:]:  # empty: the skill runs outside a plugin, ${CLAUDE_PLUGIN_DATA} expanded to ""
-                os.environ["CLAUDE_PLUGIN_DATA"] = arg[7:]
-            break
-    if os.environ.get("CLAUDE_PLUGIN_DATA"):
-        return Path(os.environ["CLAUDE_PLUGIN_DATA"])
-    config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
-    return config / "plugins" / "data" / "foragents-0x12net"  # <plugin>-<marketplace>: plugin.json, marketplace.json
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[3] / "shared")]
+import script_runtime  # noqa: E402
+from kicad_cli import check_flatpak_paths, find_cli  # noqa: E402
+from script_runtime import die, run  # noqa: E402
 
-
-DATA = _data_dir() / "kicad"
-FLATPAK_ID = "org.kicad.KiCad"
-NATIVE_PATHS = [  # common install locations outside PATH
-    "/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli",
-    *sorted(Path("C:/Program Files/KiCad").glob("*/bin/kicad-cli.exe"), reverse=True),
-]
-
-
-def find_cli():
-    """Return (argv prefix, is_flatpak)."""
-    env = os.environ.get("KICAD_CLI")
-    if env:
-        argv = shlex.split(env)
-        return argv, argv[0] == "flatpak"
-    exe = shutil.which("kicad-cli")
-    if exe:
-        return [exe], False
-    for p in NATIVE_PATHS:
-        if Path(p).is_file():
-            return [str(p)], False
-    if shutil.which("flatpak") and subprocess.run(
-        ["flatpak", "info", FLATPAK_ID], capture_output=True
-    ).returncode == 0:
-        return ["flatpak", "run", f"--command=kicad-cli", FLATPAK_ID], True
-    sys.exit("ERROR: kicad-cli not found. Install KiCad or set KICAD_CLI to the command.")
-
-
-def check_flatpak_paths(paths):
-    """Flatpak KiCad sees only $HOME (and /media): /tmp inside the sandbox is private."""
-    home = Path.home().resolve()
-    for p in paths:
-        rp = Path(p).resolve()
-        if home not in rp.parents and rp != home:
-            sys.exit(f"ERROR: flatpak kicad-cli cannot access {rp}: keep inputs and outputs under {home}.")
+DATA = script_runtime.DATA / "kicad"
 
 
 def run_cli(args, quiet=False, capture_err=False):
@@ -90,13 +47,13 @@ def resolve_project(path):
     if p.is_dir():
         pros = sorted(p.glob("*.kicad_pro"))
         if not pros:
-            sys.exit(f"ERROR: no .kicad_pro in {p}")
+            die(f"no .kicad_pro in {p}")
         main = [x for x in pros if x.stem == "main"]
         if len(pros) > 1 and not main:
-            sys.exit(f"ERROR: several projects in {p}: {', '.join(x.name for x in pros)}; pass one")
+            die(f"several projects in {p}: {', '.join(x.name for x in pros)}; pass one")
         p = (main or pros)[0]
     elif not p.exists():  # kicad-cli would leave an empty <name>.kicad_prl behind
-        sys.exit(f"ERROR: {p} does not exist")
+        die(f"{p} does not exist")
     sch, pcb = p.with_suffix(".kicad_sch"), p.with_suffix(".kicad_pcb")
     return (sch if sch.exists() else None), (pcb if pcb.exists() else None)
 
@@ -111,11 +68,13 @@ def open_in_kicad(path):
 RULE_PROBES = {  # what the board must have -> a rule every such item violates
     "track": """
 (rule "agent_rule_probe"
+\t(severity error)
 \t(constraint track_width (min 1000mm))
 \t(condition "A.Type == 'Track'"))
 """,
     "hole": """
 (rule "agent_rule_probe"
+\t(severity error)
 \t(constraint hole_size (min 1000mm)))
 """,
 }
@@ -130,8 +89,17 @@ def probe_kind(board_text):
     return None
 
 
+def report_ignored(pro_text):
+    """The project settings with the probe's violation types reported even where the project ignores them."""
+    d = json.loads(pro_text)
+    d.setdefault("board", {}).setdefault("design_settings", {}).setdefault("rule_severities", {}).update(
+        track_width="error", drill_out_of_range="error")
+    return json.dumps(d)
+
+
 def probe_rules(pcb, out):
-    """True/False: <board>.kicad_dru is/is not used by DRC; None: no rule file, or no track or hole to test on.
+    """True/False: <board>.kicad_dru is/is not used by DRC; None: no rule file, or no track or hole to test on;
+    "failed": kicad-cli could not run the test.
     KiCad drops the WHOLE rule file on one bad rule (syntax, unknown property) without any message,
     so DRC runs with board setup only: a copy with an always-violated rule shows whether it loads."""
     dru = pcb.with_suffix(".kicad_dru")
@@ -145,13 +113,14 @@ def probe_rules(pcb, out):
     try:
         shutil.copy(pcb, work / pcb.name)
         if pcb.with_suffix(".kicad_pro").exists():
-            shutil.copy(pcb.with_suffix(".kicad_pro"), work / f"{pcb.stem}.kicad_pro")
+            pro = pcb.with_suffix(".kicad_pro").read_text(encoding="utf-8")
+            (work / f"{pcb.stem}.kicad_pro").write_text(report_ignored(pro), encoding="utf-8")
         (work / dru.name).write_text(dru.read_text(encoding="utf-8") + RULE_PROBES[kind], encoding="utf-8")
         rpt = work / "drc.json"
         rc, _ = run_cli(["pcb", "drc", "--format", "json", "--severity-all", "-o", str(rpt), str(work / pcb.name)],
                         quiet=True, capture_err=True)
         if rc != 0 or not rpt.exists():
-            return None
+            return "failed"
         return "agent_rule_probe" in rpt.read_text(encoding="utf-8")
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -164,7 +133,7 @@ def netlist_nets(text):
     """KiCad netlist (.net) -> {net name: frozenset of 'REF.PIN'}."""
     i = text.find("(nets")
     if i < 0:
-        sys.exit("ERROR: no (nets ...) section: not a KiCad netlist")
+        die("no (nets ...) section: not a KiCad netlist")
     stack, nets = [[]], {}
     for m in TOKEN.finditer(text, i):
         if m.group(2) == "(":
@@ -189,6 +158,8 @@ def netlist_nets(text):
 def compare_nets(a, b, renames=()):
     """Compare by connectivity, names ignored. renames: 'OLD=NEW' refs or 'OLD.PIN=NEW.PIN' pins, applied to a.
     Returns (only in a: [(name, pins)], only in b: [...], renamed: [(name a, name b)])."""
+    if bad := [r for r in renames if "=" not in r]:
+        die(f"rename {', '.join(bad)}: OLD=NEW or OLD.PIN=NEW.PIN")
     ren = dict(r.split("=", 1) for r in renames)
     def mapped(p):
         if p in ren:
@@ -204,8 +175,13 @@ def compare_nets(a, b, renames=()):
 
 
 def load(report):
-    with open(report, encoding="utf-8") as f:
-        d = json.load(f)
+    try:
+        with open(report, encoding="utf-8") as f:
+            d = json.load(f)
+    except ValueError:
+        d = None
+    if not isinstance(d, dict) or not {"sheets", "violations"} & set(d):
+        die(f"{report}: not an ERC or DRC report in JSON (`check` writes them)")
     kind = "ERC" if "sheets" in d else "DRC"
     groups = {}  # section -> list of (violation, sheet path)
     if kind == "ERC":
@@ -267,13 +243,30 @@ PROJECT_SUFFIXES = (".kicad_pro", ".kicad_sch", ".kicad_pcb", ".kicad_sym", ".ki
                     ".kicad_prl", ".pretty")
 
 
+def in_project(path):
+    """The KiCad project folder that a path lies in, or None; copies in the data dir are ours."""
+    p = Path(path).resolve()
+    if script_runtime.DATA.resolve() in [p, *p.parents]:
+        return None
+    for d in [p, *p.parents]:
+        if d == Path.home():
+            return None
+        if d.is_dir() and any(d.glob("*.kicad_pro")):
+            return d
+        if (d / ".git").exists():
+            return None
+    return None
+
+
 def write_reason(args):
-    """Why this kicad-cli call writes KiCad design files, or None."""
+    """Why this kicad-cli call writes KiCad design files or into the project, or None."""
     words = [x for x in args if not x.startswith("-")]
     if "upgrade" in words[:2]:
         return f"'{' '.join(words[:2])}' rewrites files in place"
     if words[:2] == ["pcb", "import"]:
         return "'pcb import' writes a .kicad_pcb"
+    if words[:1] == ["jobset"]:
+        return "'jobset run' writes whatever the job file names"
     if "--save-board" in args:
         return "'--save-board' saves the board"
     for i, x in enumerate(args):
@@ -281,6 +274,8 @@ def write_reason(args):
             args[i + 1] if x in ("-o", "--output") and i + 1 < len(args) else None)
         if val and val.rstrip("/").endswith(PROJECT_SUFFIXES):
             return f"output {val} is a KiCad design file"
+        if val and (d := in_project(val)):
+            return f"output {val} lies in the project folder {d}: write to <data>/kicad/"
     return None
 
 
@@ -293,12 +288,18 @@ def cmd_cli(a):
     return run_cli(args, quiet=a.quiet)
 
 
+def report_dir(folder):
+    """<data>/kicad/<repository>_<project dir>_<hash of the path>: every repository has a `hardware`."""
+    return DATA / f"{folder.parent.name}_{folder.name}_{hashlib.sha1(str(folder).encode()).hexdigest()[:6]}"
+
+
 def cmd_check(a):
     sch, pcb = resolve_project(a.path)
+    if not sch and not pcb:
+        die(f"{a.path}: a project without .kicad_sch and .kicad_pcb: nothing to check")
     do_erc = a.erc or not a.drc
     do_drc = a.drc or not a.erc
-    name = (sch or pcb).parent.name
-    out = Path(a.out).resolve() if a.out else DATA / name
+    out = Path(a.out).resolve() if a.out else report_dir((sch or pcb).parent)
     out.mkdir(parents=True, exist_ok=True)
     worst = 0
     runs = []
@@ -336,6 +337,10 @@ def cmd_check(a):
                 print(f"ERROR: {pcb.with_suffix('.kicad_dru').name} is NOT used: one bad rule (syntax, unknown property "
                       "such as A.Parent.*) drops the whole file silently; DRC above ran with board setup only")
                 worst = max(worst, 1)
+            elif ok == "failed":
+                print(f"ERROR: whether {pcb.with_suffix('.kicad_dru').name} is used could NOT be tested: kicad-cli failed "
+                      "on the test copy (message above)")
+                worst = max(worst, 1)
             elif ok:
                 print(f"rules: {pcb.with_suffix('.kicad_dru').name} loaded")
             elif pcb.with_suffix(".kicad_dru").exists():
@@ -352,13 +357,15 @@ def cmd_netdiff(a):
         if p.suffix != ".net":
             sch, _ = resolve_project(p)
             if not sch:
-                sys.exit(f"ERROR: no schematic for {src}")
+                die(f"no schematic for {src}")
             out.mkdir(parents=True, exist_ok=True)
             p = out / f"{tag}.net"
             p.unlink(missing_ok=True)
             if run_cli(["sch", "export", "netlist", "-o", str(p), str(sch)], quiet=True) or not p.exists():
                 print(f"ERROR: netlist export failed: {sch}")
                 return 3
+        elif not p.is_file():
+            die(f"{p}: no such netlist")
         nets.append(netlist_nets(p.read_text(encoding="utf-8")))
     only_a, only_b, renamed = compare_nets(*nets, a.rename)
     same = not only_a and not only_b
@@ -384,7 +391,8 @@ def main():
     p = sub.add_parser("cli", help="run kicad-cli (native or flatpak) with the given arguments")
     p.add_argument("--quiet", action="store_true", help="drop stdout (pcb render prints hundreds of lines)")
     p.add_argument("--allow-write", action="store_true",
-                   help="allow upgrade, import, --save-board, output to KiCad design files (user permission only)")
+                   help="allow upgrade, import, jobset, --save-board, output to KiCad design files or into the project "
+                        "(user permission only)")
     p.add_argument("args", nargs=argparse.REMAINDER)
     p.set_defaults(func=cmd_cli)
 
@@ -397,7 +405,7 @@ def main():
     p.add_argument("--drc", action="store_true", help="DRC only")
     p.add_argument("--no-parity", action="store_true", help="DRC without schematic parity")
     p.add_argument("--refill-zones", action="store_true", help="refill zones in memory before DRC (file untouched)")
-    p.add_argument("--out", help=f"report dir (default {DATA}/<project dir name>)")
+    p.add_argument("--out", help=f"report dir (default {DATA}/<repository>_<project dir>_<hash>)")
     p.add_argument("--limit", type=int, default=20, help="max violation types per section")
     p.set_defaults(func=cmd_check)
 
@@ -421,4 +429,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    run(main)

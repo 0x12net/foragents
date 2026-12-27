@@ -8,8 +8,10 @@ FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
 
 def load(skill, script):
-    path = ROOT / "skills" / skill / "scripts" / f"{script}.py"
-    sys.path.insert(0, str(path.parent))  # scripts import their neighbours (klt)
+    """A script of a skill, or of shared/ (skill="shared")."""
+    folder = ROOT / "shared" if skill == "shared" else ROOT / "skills" / skill / "scripts"
+    path = folder / f"{script}.py"
+    sys.path.insert(0, str(folder))  # scripts import their neighbours
     spec = importlib.util.spec_from_file_location(f"{skill}_{script}".replace("-", "_"), path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)

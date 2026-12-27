@@ -20,11 +20,15 @@ SKILLS = ROOT / "skills"
 FIELDS = {"name", "description", "license", "compatibility", "metadata", "allowed-tools"}
 SECTIONS = ["Terms", "Rules", "Tools", "Workflow", "Report"]  # canonical order
 RULE_GROUPS = ["Actions", "Result"]
-NAME_MAX, DESC_MAX, LINES_MAX = 64, 1024, 500
+NAME_MAX, DESC_MAX, LINES_MAX, SCENARIOS_MIN = 64, 1024, 500, 3
 NUMBERED_REF = re.compile(r"\b(?:rule|requirement)s? \d", re.I)
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 FENCE = re.compile(r"^\s*(```|~~~)")
-SCRIPT_CMD = re.compile(r"python3 \$\{CLAUDE_SKILL_DIR\}/scripts/[\w-]+\.py(?P<rest>.*)")
+SCRIPT_CMD = re.compile(r"""python3 ["']?\$\{CLAUDE_SKILL_DIR\}/scripts/[\w/-]+\.py["']?(?P<rest>.*)""")
+FULL_FORM = ('Commands below are short: `x.py …` stands for `python3 ${CLAUDE_SKILL_DIR}/scripts/x.py '
+             '--data="${CLAUDE_PLUGIN_DATA}" …`.')
+SHARED_DIR = "${CLAUDE_PLUGIN_ROOT}/shared/"
+ELSEWHERE = re.compile(r"^In `(\$\{CLAUDE_PLUGIN_ROOT\}/[\w/-]+/)` instead of this skill's `scripts/`: (.+)\.$", re.M)
 DATA_ARG = '--data="${CLAUDE_PLUGIN_DATA}"'  # Bash commands never get CLAUDE_PLUGIN_DATA (AGENTS.md, Security)
 
 
@@ -60,13 +64,16 @@ def frontmatter(lines):
     """dict of top-level keys, index of the closing ---; None if missing."""
     if not lines or lines[0].strip() != "---":
         return None, 0
-    fm = {}
+    fm, key = {}, None
     for i in range(1, len(lines)):
         if lines[i].strip() == "---":
             return fm, i
         m = re.match(r"^([A-Za-z][\w-]*):\s*(.*)$", lines[i])
         if m:
-            fm[m.group(1)] = m.group(2).strip()
+            key = m.group(1)
+            fm[key] = re.sub(r"^[>|][+-]?$", "", m.group(2).strip())
+        elif key and lines[i][:1] in (" ", "\t"):  # the value goes on: a block or a folded line
+            fm[key] = f"{fm[key]} {lines[i].strip()}".strip()
     return None, 0
 
 
@@ -139,11 +146,62 @@ def check_data_arg(path, lines, out):
                 out.append(f"{rel}:{i}: script command without {DATA_ARG} right after the script")
 
 
-def check_scripts_take_data(skill_dir, out):
-    for s in sorted((skill_dir / "scripts").glob("*.py")):
-        if "--data=" not in s.read_text(encoding="utf-8") and "from kicad import" not in s.read_text(encoding="utf-8") \
-                and "import klt" not in s.read_text(encoding="utf-8"):
-            out.append(f"{s.relative_to(ROOT)}: does not take --data=<dir> (AGENTS.md, Security: _data_dir())")
+def check_short_form(path, lines, out):
+    """A skill with script commands gives their full form once, in Tools; the rest is `script.py …`."""
+    rel, text = path.relative_to(ROOT), "\n".join(lines)
+    full = len(SCRIPT_CMD.findall(text))
+    if re.search(r"^[ \t]*[\w-]+\.py ", text, re.M) and FULL_FORM not in text:
+        out.append(f"{rel}: commands without their full form; add to Tools: {FULL_FORM}")
+    if full > 1:
+        out.append(f"{rel}: {full} commands with the full path; write `script.py …`, the full form stands in Tools once")
+
+
+def check_script_places(path, text, allowed, out):
+    """Scripts outside the skill's folder: Tools says where each one is, and allowed-tools covers that folder."""
+    rel, named = path.relative_to(ROOT), {}
+    for folder, names in ELSEWHERE.findall(text):
+        for n in re.findall(r"`([\w-]+\.py)`", names):
+            named[n] = folder
+            if not (ROOT / folder.replace("${CLAUDE_PLUGIN_ROOT}/", "") / n).exists():
+                out.append(f"{rel}: {n} is not in {folder}")
+        if f"Bash(python3 {folder}*)" not in allowed:
+            out.append(f"{rel}: allowed-tools lacks Bash(python3 {folder}*)")
+    own = {s.name for s in (path.parent / "scripts").glob("*.py")}
+    used = set(re.findall(r"^[ \t]*([\w-]+\.py) ", text, re.M))
+    used |= {s.name for s in (ROOT / "shared").glob("*.py") if re.search(rf"`{re.escape(s.name)}[ `]", text)}
+    for n in sorted(used - own - set(named)):
+        out.append(f"{rel}: {n} is not in the skill's scripts/; add to Tools: In `{SHARED_DIR}` instead of "
+                   f"this skill's `scripts/`: `{n}`.")
+
+
+def check_scripts_take_data(folder, out):
+    for s in sorted(folder.rglob("*.py")):
+        text = s.read_text(encoding="utf-8")
+        if '__name__ == "__main__"' in text and "--data=" not in text \
+                and not re.search(r"^\s*(import|from) (script_runtime|klt|kicad|fabsetup)\b", text, re.M):
+            out.append(f"{s.relative_to(ROOT)}: does not take --data=<dir> (AGENTS.md, Security: import script_runtime)")
+
+
+def check_ref_to_ref(path, text, names, out):
+    """AGENTS.md, references/: the agent may read a file reached from another reference only partly."""
+    for n in sorted(names - {path.name}):
+        if re.search(r"(?<![\w-])" + re.escape(n), text):
+            out.append(f"{path.relative_to(ROOT)}: sends the agent to {n}; route it through a step of SKILL.md")
+
+
+def check_scenarios(skill_dir, out):
+    f = ROOT / "tests" / "scenarios" / f"{skill_dir.name}.md"
+    rel = f.relative_to(ROOT)
+    if not f.exists():
+        out.append(f"{rel}: missing; AGENTS.md, Checking changes: at least {SCENARIOS_MIN} scenarios per skill")
+        return
+    text = f.read_text(encoding="utf-8")
+    n = len(re.findall(r"^\d+\. ", text, re.M))
+    if n < SCENARIOS_MIN:
+        out.append(f"{rel}: {n} scenarios, at least {SCENARIOS_MIN}")
+    for start in ("Loads:", "Stays off:"):
+        if not re.search("^" + start, text, re.M):
+            out.append(f"{rel}: no '{start}' line with trigger prompts")
 
 
 def lint_skill(skill_dir):
@@ -185,7 +243,9 @@ def lint_skill(skill_dir):
     check_numbered_refs(skill, lines, out)
     check_links(skill, lines, out, skill_dir)
     check_data_arg(skill, lines, out)
-    check_scripts_take_data(skill_dir, out)
+    check_short_form(skill, lines, out)
+    check_script_places(skill, text, fm.get("allowed-tools", ""), out)
+    check_scripts_take_data(skill_dir / "scripts", out)
 
     refs = skill_dir / "references"
     if refs.is_dir():
@@ -198,7 +258,9 @@ def lint_skill(skill_dir):
             check_numbered_refs(ref, rlines, out)
             check_links(ref, rlines, out, skill_dir)
             check_data_arg(ref, rlines, out)
+            check_ref_to_ref(ref, "\n".join(rlines), {r.name for r in refs.glob("*.md")}, out)
 
+    check_scenarios(skill_dir, out)
     readme = ROOT / "README.md"
     if readme.exists() and f"skills/{skill_dir.name}/SKILL.md" not in readme.read_text(encoding="utf-8"):
         out.append(f"README.md: no row for {skill_dir.name} in the skills table")
@@ -234,9 +296,15 @@ def main():
             return 2
         return 0
 
+    lost = [p for p in a.paths if (d := skill_of(p)) is None or not d.is_dir()]
+    if lost:
+        print(f"not in a skill: {', '.join(lost)}", file=sys.stderr)
+        return 2
     dirs = sorted({skill_of(p) for p in a.paths} - {None}) if a.paths \
         else sorted(d for d in SKILLS.iterdir() if d.is_dir())
     found = [f for d in dirs for f in lint_skill(d)]
+    if not a.paths:
+        check_scripts_take_data(ROOT / "shared", found)
     print("\n".join(found) if found else f"OK: {len(dirs)} skills")
     return 1 if found else 0
 

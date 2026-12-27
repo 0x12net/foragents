@@ -1,9 +1,11 @@
 import re
+import tempfile
 import unittest
+from pathlib import Path
 
 from util import FIXTURES, load
 
-fp = load("kicad-footprint-create", "fp")
+fp = load("kicad-footprint", "fp")
 
 POLY = """\t(fp_poly
 \t\t(pts
@@ -72,6 +74,10 @@ class BoxExtras(unittest.TestCase):
         t = fp.roundrect_pads(rect + tht + pad("3", 1, 1))
         self.assertIn('(pad "1" smd roundrect\n', t)
         self.assertIn('(layers "F.Cu" "F.Mask" "F.Paste")\n\t\t(roundrect_rratio 0.25)\n\t\t(uuid "x")', t)
+        ep = fp.roundrect_pads(rect.replace("0.65 0.85", "2.6 2.6"))
+        self.assertIn("(roundrect_rratio 0.0961538)", ep)  # radius 0.25 mm, KLC F6.3
+        paste = rect.replace('"F.Cu" "F.Mask" ', "")
+        self.assertEqual(fp.roundrect_pads(paste), paste)
         self.assertIn('(pad "2" thru_hole rect', t)  # THT untouched
         self.assertEqual(t.count("roundrect_rratio"), 2)  # pad 3 was roundrect already
 
@@ -79,6 +85,24 @@ class BoxExtras(unittest.TestCase):
         t = fp.set_model_rotate(fp.MODEL_BLOCK.format("m.step"), "[0, 0, 90]")
         self.assertIn("(rotate\n\t\t\t(xyz 0 0 90)", t)
         self.assertIn("(offset\n\t\t\t(xyz 0 0 0)", t)
+
+
+class Origin(unittest.TestCase):
+    def flag(self, body):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "x.kicad_mod"
+            f.write_text('(footprint "x"\n' + body + ")\n")
+            return fp.origin_flag(f)
+
+    def test_centred_body(self):
+        self.assertIsNone(self.flag(POLY))
+
+    def test_origin_on_pin1(self):
+        self.assertIn("(+1.90, +3.40)", self.flag(
+            '(fp_rect (start -2.5 -1.2) (end 6.3 8) (layer "F.Fab"))'))
+
+    def test_circle_uses_its_radius(self):
+        self.assertIsNone(self.flag('(fp_circle (center 0 0) (end 5 0) (layer "F.Fab"))'))
 
 
 class PlacePoint(unittest.TestCase):
@@ -100,6 +124,54 @@ class PlacePoint(unittest.TestCase):
 
     def test_offset_after_rotation(self):
         self.near(fp.place_point((0, 1, 0), [2, 2, 2], [-90, 0, 0], [0, -7.3, 3.5]), (0, 7.3, 5.5))
+
+
+def line(a, b, layer):
+    return (f'\n\t(fp_line\n\t\t(start {a[0]} {a[1]})\n\t\t(end {b[0]} {b[1]})\n\t\t(stroke\n\t\t\t(width 0.05)\n'
+            f'\t\t\t(type solid)\n\t\t)\n\t\t(layer "{layer}")\n\t)')
+
+
+def contour(pts, layer):
+    return "".join(line(a, b, layer) for a, b in zip(pts, pts[1:] + pts[:1]))
+
+
+def triangle(*pts):
+    return ("\n\t(fp_poly\n\t\t(pts\n" + "".join(f"\t\t\t(xy {x} {y})\n" for x, y in pts)
+            + '\t\t)\n\t\t(stroke\n\t\t\t(width 0.12)\n\t\t\t(type solid)\n\t\t)\n\t\t(fill yes)\n\t\t(layer "F.SilkS")\n\t)')
+
+
+class Courtyard(unittest.TestCase):
+    # body 4 x 4 with two tabs on top (pads), a slot between them
+    SLOT = [(-2, -2), (-1.5, -2), (-1.5, -3), (-0.5, -3), (-0.5, -2), (0.5, -2), (0.5, -3), (1.5, -3), (1.5, -2),
+            (2, -2), (2, 2), (-2, 2)]
+
+    def test_slot_filled_steps_kept(self):
+        t = "(footprint" + contour(self.SLOT, "F.CrtYd") + "\n)"
+        ring = fp.courtyard_ring(fp.simple_courtyard(t))
+        self.assertEqual(set(ring), {(-2, -2), (-1.5, -2), (-1.5, -3), (1.5, -3), (1.5, -2), (2, -2), (2, 2), (-2, 2)})
+
+    def test_clean_contour_untouched(self):
+        t = "(footprint" + contour([(-2, -2), (2, -2), (2, 2), (-2, 2)], "F.CrtYd") + "\n)"
+        self.assertEqual(fp.simple_courtyard(t), t)
+
+
+class Pin1Arrow(unittest.TestCase):
+    BODY = contour([(-2, -5), (2, -5), (2, 5), (-2, 5)], "F.Fab")
+
+    def tip(self, pads, mark):
+        t = fp.pin1_arrow("(footprint" + self.BODY + triangle(*mark) + "\n" + pads + ")")
+        return next(fp.graphic_points(g)[0] for g in fp.sexpr(t) if isinstance(g, list) and fp.is_triangle(g))
+
+    def test_centred_on_the_pad(self):
+        x, y = self.tip(pad("1", -2.8, 0), [(-2.3, -0.7), (-2.6, -1.2), (-2.0, -1.2)])
+        self.assertAlmostEqual(x, -2.8)  # still above the pad, moved to its centre
+        self.assertAlmostEqual(y, -0.66)
+
+    def test_not_under_the_body(self):
+        long_pad = pad("1", -1.8, 0).replace("0.8 0.8", "3 0.8")
+        x, y = self.tip(long_pad, [(-1.8, -0.7), (-2.1, -1.2), (-1.5, -1.2)])
+        self.assertAlmostEqual(x, -3.56)  # from the outer end of the pad
+        self.assertAlmostEqual(y, 0)
 
 
 if __name__ == "__main__":

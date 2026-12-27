@@ -43,6 +43,22 @@ class KicadSessionHook(unittest.TestCase):
         (hw / "main.kicad_pro").write_text("{}")
         self.assertIn("main.kicad_pro", run(hw / "sub"))
 
+    def test_library_repository(self):
+        lib = self.root / "lib" / "My.pretty"
+        lib.mkdir(parents=True)
+        for cwd in (self.root, lib):
+            out = run(cwd)
+            self.assertIn("My.pretty", out)
+            self.assertIn("foragents:kicad-footprint", out)
+        (self.root / "main.kicad_pro").write_text("{}")
+        self.assertNotIn("KiCad library (found", run(self.root))  # a project with a local library is a project
+
+    def test_library_files_deep_in_a_repository(self):
+        deep = self.root / "tests" / "fixtures"
+        deep.mkdir(parents=True)
+        (deep / "x.kicad_sym").write_text("")
+        self.assertEqual(run(self.root), "")
+
     def test_skips_build_and_hidden(self):
         for d in ("build", ".local"):
             (self.root / d).mkdir()

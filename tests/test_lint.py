@@ -55,6 +55,9 @@ class Lint(unittest.TestCase):
         (self.skill / "SKILL.md").write_text(GOOD)
         (self.skill / "references" / "topic.md").write_text(TOPIC)
         (root / "README.md").write_text("| [demo-skill](skills/demo-skill/SKILL.md) | demo |\n")
+        (root / "tests" / "scenarios").mkdir(parents=True)
+        self.scenarios = root / "tests" / "scenarios" / "demo-skill.md"
+        self.scenarios.write_text("# demo-skill\n\n1. a\n2. b\n3. c\n\nLoads: x\nStays off: y\n")
         patcher = mock.patch.multiple(lint, ROOT=root, SKILLS=root / "skills")
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -109,6 +112,55 @@ class Lint(unittest.TestCase):
         self.assertIn("must not contain 'claude'", out)
         self.edit("Use when", "Handy for")
         self.assertIn("does not say when", self.findings())
+
+    def test_folded_description_is_measured(self):
+        self.edit("description: Does", "description: >\n  " + "long " * 210 + "\n  Does")
+        self.assertIn("limit 1024", self.findings())
+
+    def test_scenarios(self):
+        self.scenarios.write_text("1. a\n2. b\n\nLoads: x\n")
+        out = self.findings()
+        self.assertIn("2 scenarios", out)
+        self.assertIn("no 'Stays off:'", out)
+        self.scenarios.unlink()
+        self.assertIn("missing", self.findings())
+
+    def test_reference_named_in_a_reference(self):
+        (self.skill / "references" / "other.md").write_text("# Other\n\nThen follow topic.md.\n")
+        self.assertIn("other.md: sends the agent to topic.md", self.findings())
+
+    def test_script_without_data(self):
+        self.edit("## Tools\n", '## Tools\n\n```sh\npython3 "${CLAUDE_SKILL_DIR}/scripts/sub/x.py" go\n```\n')
+        self.assertIn("script command without", self.findings())
+
+    def test_full_form_once(self):
+        self.edit("## Tools\n", "## Tools\n\n```sh\nx.py go\n```\n")
+        self.assertIn("without their full form", self.findings())
+        self.edit("## Tools\n", "## Tools\n\n" + lint.FULL_FORM + "\n")
+        (self.skill / "scripts").mkdir()
+        (self.skill / "scripts" / "x.py").write_text("")
+        self.assertEqual(self.findings(), "")
+        self.edit("x.py go", 'python3 ${CLAUDE_SKILL_DIR}/scripts/x.py --data="${CLAUDE_PLUGIN_DATA}" go')
+        self.assertIn("2 commands with the full path", self.findings())
+
+    def test_script_of_another_folder(self):
+        root = Path(self.tmp.name)
+        (root / "shared").mkdir()
+        (root / "shared" / "y.py").touch()
+        (self.skill / "scripts").mkdir()
+        (self.skill / "scripts" / "x.py").touch()
+        self.edit("## Tools\n", "## Tools\n\n" + lint.FULL_FORM + "\n\n```sh\nx.py go\ny.py go\n```\n")
+        self.assertIn("y.py is not in the skill's scripts/", self.findings())
+        self.edit("```sh\n", f"In `{lint.SHARED_DIR}` instead of this skill's `scripts/`: `y.py`.\n\n```sh\n")
+        self.assertIn("allowed-tools lacks", self.findings())
+        self.edit("---\n\n# Demo", f"allowed-tools: Bash(python3 {lint.SHARED_DIR}*)\n---\n\n# Demo")
+        self.assertEqual(self.findings(), "")
+        (root / "shared" / "y.py").unlink()
+        self.assertIn("y.py is not in ${CLAUDE_PLUGIN_ROOT}/shared/", self.findings())
+
+    def test_unknown_path_is_an_error(self):
+        with mock.patch("sys.argv", ["lint", "nonsense/path"]), redirect_stderr(io.StringIO()):
+            self.assertEqual(lint.main(), 2)
 
     def test_hook_exit_codes(self):
         def run(path):

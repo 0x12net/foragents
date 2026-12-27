@@ -4,7 +4,7 @@ __pycache__/
 .venv/
 venv/
 
-# Local databases and script caches (jlcparts.py: $JLCPARTS_DIR)
+# Local databases and script caches (local.py: $JLCPARTS_DIR)
 *.sqlite
 *.sqlite3
 *.tmp

@@ -1,4 +1,7 @@
 import tempfile
+import json
+import io
+import contextlib
 import unittest
 from pathlib import Path
 
@@ -69,9 +72,33 @@ class RuleProbe(unittest.TestCase):
     def test_none_on_empty_board(self):  # plot settings are not holes
         self.assertIsNone(kc.probe_kind('(kicad_pcb (setup (pcbplotparams (drillshape 1))) (viasonmask no))'))
 
+    def test_ignored_types_are_reported(self):
+        d = json.loads(kc.report_ignored('{"board": {"design_settings": {"rule_severities": {"track_width": "ignore"}}}}'))
+        self.assertEqual(d["board"]["design_settings"]["rule_severities"]["track_width"], "error")
+
     def test_every_probe_has_the_marker(self):
         for rule in kc.RULE_PROBES.values():
             self.assertIn('"agent_rule_probe"', rule)
+
+
+class Refusals(unittest.TestCase):
+    def test_writes(self):
+        with tempfile.TemporaryDirectory(dir=Path.home()) as d:
+            (Path(d) / "main.kicad_pro").touch()
+            for args in (["jobset", "run", "x"], ["sch", "upgrade", "x"], ["pcb", "export", "svg", "-o", f"{d}/out/a.svg"]):
+                self.assertTrue(kc.write_reason(args), args)
+        self.assertIsNone(kc.write_reason(["pcb", "export", "svg", "-o", str(kc.DATA / "a.svg")]))
+
+    def test_messages_not_tracebacks(self):
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stderr(io.StringIO()):
+            f = Path(d) / "x.json"
+            for text in ("<html>", "[]", "{}"):
+                f.write_text(text)
+                self.assertRaises(SystemExit, kc.load, f)
+            self.assertRaises(SystemExit, kc.compare_nets, {}, {}, ["R1"])
+
+    def test_report_dirs_differ(self):
+        self.assertNotEqual(kc.report_dir(Path("/a/x/hardware")), kc.report_dir(Path("/b/x/hardware")))
 
 
 if __name__ == "__main__":

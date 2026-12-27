@@ -12,10 +12,17 @@ Differences from kici, by design:
 
 Ahead of kici (4ad90db lacks them; make the same change there, then drop this note):
 - CPL: `--exclude-dnp`, so DNP parts are not in the placement file;
-- gerbers: `--check-zones`, so a stale zone fill is refilled (in memory) before plotting.
+- gerbers: `--check-zones`, so a stale zone fill is refilled (in memory) before plotting;
+- gerbers: inner layers from In7.Cu on (prefixes 32-55) are in the zip, kici deletes them;
+- CPL and BOM: only the header line is renamed, kici also changes "Ref", "Side"… inside part names;
+- CPL: a correction table without a final line break does not merge with the next one; without the team's table
+  (network, broken file) no `_cpl_fix.csv` is made and the run fails.
+
+Exit codes: 0 all files made, 1 a FAILED list or nothing built, 2 wrong input, git or kicad-cli missing.
 """
 import argparse
 import fnmatch
+import http.client
 import io
 import re
 import shutil
@@ -26,7 +33,8 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[3] / "shared")]
+from script_runtime import die, run as run_main  # noqa: E402
 from kicad import DATA, check_flatpak_paths, find_cli  # noqa: E402
 
 PLACEHOLDER = "vV.V.V-VVV"
@@ -41,6 +49,7 @@ GERBER_ORDER = [  # kicadRelease.sh mvopt: layer -> fab stack prefix
     ("User_1", "11"), ("User_2", "12"), ("User_3", "13"), ("User_4", "14"), ("User_5", "15"),
     ("F_Paste", "20"), ("F_Silkscreen", "21"), ("F_Mask", "22"), ("F_Cu", "25"),
     ("In1_Cu", "26"), ("In2_Cu", "27"), ("In3_Cu", "28"), ("In4_Cu", "29"), ("In5_Cu", "30"), ("In6_Cu", "31"),
+    *((f"In{n}_Cu", str(n + 25)) for n in range(7, 31)),
     ("B_Cu", "56"), ("B_Mask", "60"), ("B_Silkscreen", "61"), ("B_Paste", "62"), ("Edge_Cuts", "95"),
     ("User_6", "96"), ("User_7", "97"), ("User_8", "98"), ("User_9", "99"),
     ("User_Comments", ""), ("User_Drawings", ""),
@@ -68,7 +77,7 @@ def run(argv, label, env=None):
 def git(repo, *args, binary=False):
     r = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=not binary)
     if r.returncode:
-        sys.exit(f"ERROR: git {' '.join(args)}: {r.stderr if not binary else r.stderr.decode()}")
+        die(f"git {' '.join(args)}: {r.stderr if not binary else r.stderr.decode()}")
     return r.stdout if binary else r.stdout.strip()
 
 
@@ -87,11 +96,11 @@ def gs_merge(out, inputs):
         "ghostscript")
 
 
-def sed_first(path, pairs):
-    """`sed -i 's/a/b/'` for each pair in turn: first match on every line."""
+def rename_columns(path, pairs):
+    """Each pair in turn: the first match in the header line."""
     lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
     for a, b in pairs:
-        lines = [ln.replace(a, b, 1) for ln in lines]
+        lines[:1] = [ln.replace(a, b, 1) for ln in lines[:1]]
     path.write_text("".join(lines), encoding="utf-8")
 
 
@@ -102,22 +111,33 @@ def zip_dir(src, dest):
             z.write(f, f.name)
 
 
-def fetch_corrections(source, out):
-    dest = out / "correction_cpl_jlc.csv"
-    if source.startswith(("http://", "https://")):
-        with urllib.request.urlopen(source, timeout=30) as r:
-            dest.write_bytes(r.read())
-    else:
-        shutil.copyfile(source, dest)
+def fetch_corrections(source, dest):
+    """The team's correction table -> dest; False (and a failure) without a usable one."""
+    try:
+        if source.startswith(("http://", "https://")):
+            with urllib.request.urlopen(source, timeout=30) as r:
+                dest.write_bytes(r.read())
+        else:
+            shutil.copyfile(source, dest)
+    except (OSError, http.client.HTTPException) as e:
+        failures.append(f"correction table {source}: {e}; no _cpl_fix.csv (--corrections <path>)")
+        return False
     first = dest.read_text(encoding="utf-8").splitlines()[:1]
     if first and first[0].split() and "Designator" in first[0].split()[0]:
         print("INFO: File 'correction_cpl_jlc.csv' consistent")
-    else:
-        print("ERROR: File 'correction_cpl_jlc.csv' is broken")
-        dest.unlink()
+        return True
+    failures.append(f"correction table {source} is broken (no Designator column); no _cpl_fix.csv")
+    return False
 
 
-def build(opt, d, prj, name, out):
+def merge_corrections(sources):
+    """One table from several, their header lines dropped."""
+    rows = [ln for src in sources for ln in src.read_text(encoding="utf-8").splitlines()[1:] if ln]
+    return "\n".join(["Designator,Package,Mid X,Mid Y,Rotation", *rows]) + "\n"
+
+
+def build(opt, d, prj, name, out, corrections=None):
+    """corrections: the team's table, None to do without one, False when it is missing by a fault."""
     sch, pcb = str(d / f"{prj}.kicad_sch"), str(d / f"{prj}.kicad_pcb")
     o = lambda suffix: str(out / f"{name}{suffix}")  # noqa: E731
     if opt == "s":
@@ -173,16 +193,15 @@ def build(opt, d, prj, name, out):
               "--use-drill-file-origin", "--exclude-dnp")
         if not cpl.exists():
             return
-        sed_first(cpl, [("Ref", "Designator"), ("PosX", "Mid X"), ("PosY", "Mid Y"), ("Rot,", "Rotation,"),
-                        ("Side", "Layer")])
-        corr = out / f"correction_cpl_{name}.csv"
-        text = "Designator,Package,Mid X,Mid Y,Rotation\n"
-        for src in (out / "correction_cpl_jlc.csv", d / "correction_cpl_local.csv"):
-            if src.exists():
-                print(f"INFO: Found {src}")
-                text += "".join(src.read_text(encoding="utf-8").splitlines(keepends=True)[1:])
-        corr.write_text("".join(ln for ln in text.splitlines(keepends=True) if ln.rstrip("\n") != ""),
-                        encoding="utf-8")
+        rename_columns(cpl, [("Ref", "Designator"), ("PosX", "Mid X"), ("PosY", "Mid Y"), ("Rot,", "Rotation,"),
+                             ("Side", "Layer")])
+        if corrections is False:  # a CPL without the team's rotations must not look ready
+            return
+        found = [src for src in (corrections, d / "correction_cpl_local.csv") if src and src.exists()]
+        for src in found:
+            print(f"INFO: Found {src}")
+        corr = d / f"correction_cpl_{name}.csv"
+        corr.write_text(merge_corrections(found), encoding="utf-8")
         run([sys.executable, "-I", str(CPL_CORRECTOR), str(cpl), str(corr), "-o", o("_cpl_fix.csv")], "cplCorrector")
         corr.unlink()
     elif opt == "a":
@@ -199,7 +218,7 @@ def build(opt, d, prj, name, out):
         bom = Path(o("_bom.csv"))
         kicad("sch", "export", "bom", sch, "-o", str(bom), "--preset", "general", "--format-preset", "CSV")
         if bom.exists():
-            sed_first(bom, [('"Value"', "Comment"), ('"Reference"', "Designator")])
+            rename_columns(bom, [('"Value"', "Comment"), ('"Reference"', "Designator")])
     elif opt == "i":
         print("------------------ IBOM [HTML] ------------------ ")
         ibom = shutil.which("generate_interactive_bom.py") or shutil.which("generate_interactive_bom")
@@ -257,35 +276,46 @@ def main():
     work = DATA / "fab" / f"{repo_name}_{commit}"
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
-    tarfile.open(fileobj=io.BytesIO(git(root, "archive", "--format=tar", commit, binary=True))).extractall(
-        work, filter="data")
+    try:
+        make(a, opts, root, commit, repo_name, work)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    if failures:
+        print("\nFAILED:\n  " + "\n  ".join(failures))
+        sys.exit(1)
 
-    out = Path(a.out).resolve() if a.out else root / "build"
-    out.mkdir(parents=True, exist_ok=True)
-    if a.corrections != "none":
-        fetch_corrections(a.corrections, out)
+
+def make(a, opts, root, commit, repo_name, work):
+    with tarfile.open(fileobj=io.BytesIO(git(root, "archive", "--format=tar", commit, binary=True))) as t:
+        t.extractall(work, **({"filter": "data"} if hasattr(tarfile, "data_filter") else {}))  # Python 3.12, backports
 
     dirs = sorted(p for p in work.glob(a.dirs) if p.is_dir())
+    for d in [d for d in dirs if not (d / f"{a.project}.kicad_pro").exists()]:
+        print(f"WARN: Skip folder {d.name}")
+        dirs.remove(d)
+    if not dirs:
+        failures.append(f"nothing built: no {a.dirs}/{a.project}.kicad_pro in commit {commit} (--dirs, --project)")
+        return
+    out = Path(a.out).resolve() if a.out else root / "build"
+    out.mkdir(parents=True, exist_ok=True)
+    corrections = None
+    if "c" in opts and a.corrections != "none":
+        corrections = work / "correction_cpl_jlc.csv"
+        if not fetch_corrections(a.corrections, corrections):
+            corrections = False
+
     for d in dirs:
         for f in d.glob("*.kicad_*"):
             f.write_text(f.read_text(encoding="utf-8").replace(PLACEHOLDER, commit), encoding="utf-8")
 
     for opt in opts:
         for d in dirs:
-            if not (d / f"{a.project}.kicad_pro").exists():
-                print(f"WARN: Skip folder {d.name}")
-                continue
-            build(opt, d, a.project, f"{repo_name}_{d.name}_{commit}", out)
+            build(opt, d, a.project, f"{repo_name}_{d.name}_{commit}", out, corrections)
 
-    (out / "correction_cpl_jlc.csv").unlink(missing_ok=True)
-    shutil.rmtree(work, ignore_errors=True)
     print(f"\nCommit {commit} -> {out}")
     for f in sorted(out.iterdir()):
         print(f"  {f.name}")
-    if failures:
-        print("\nFAILED:\n  " + "\n  ".join(failures))
-        sys.exit(1)
 
 
 if __name__ == "__main__":
-    main()
+    run_main(main)

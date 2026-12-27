@@ -6,14 +6,14 @@ import unittest
 
 from util import ROOT
 
-FP = ROOT / "skills" / "kicad-footprint-create" / "scripts"
+SHARED = ROOT / "shared"
 PROBE = ("import sys; sys.argv = ['fp.py'] + sys.argv[1:]; sys.path.insert(0, {d!r}); import klt; "
          "print(klt.DATA); print(sys.argv[1:])")
 
 
 def run(*args):
     env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PLUGIN_DATA"}
-    r = subprocess.run([sys.executable, "-I", "-c", PROBE.format(d=str(FP)), *args],
+    r = subprocess.run([sys.executable, "-I", "-c", PROBE.format(d=str(SHARED)), *args],
                        capture_output=True, text=True, env=env, check=True)
     data, argv = r.stdout.splitlines()
     return data, argv
@@ -32,12 +32,12 @@ class DataArg(unittest.TestCase):
         self.assertEqual(argv, "['status']")
 
     def test_script_without_data_use(self):
-        r = subprocess.run([sys.executable, "-I", str(ROOT / "skills/jlcpcb-parts-search/scripts/jlcsearch.py"),
+        r = subprocess.run([sys.executable, "-I", str(ROOT / "skills/kicad-bom/scripts/local.py"),
                             "--data=/x", "--help"], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_digikey_setup_uses_it(self):
-        r = subprocess.run([sys.executable, "-I", str(FP / "digikey.py"), "--data=/x/plugin-data", "setup"],
+        r = subprocess.run([sys.executable, "-I", str(SHARED / "digikey.py"), "--data=/x/plugin-data", "setup"],
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 2)
         self.assertIn("/x/plugin-data/net-venv", r.stderr)

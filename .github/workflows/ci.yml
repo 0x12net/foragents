@@ -19,8 +19,6 @@ jobs:
           python-version: "3.12"
       - name: Python syntax
         run: python -m compileall -q skills shared tools tests hooks
-      - name: Shared copies match shared/
-        run: python tools/sync_shared.py --check
       - name: Skills follow AGENTS.md
         run: python tools/lint_skills.py
       - name: Unit tests (offline; generator tests skip without kicad-library-tools)
@@ -30,7 +28,7 @@ jobs:
         with:
           node-version: "22"
       - name: Plugin manifest
-        run: npx -y @anthropic-ai/claude-code plugin validate .
+        run: npx -y @anthropic-ai/claude-code@2.1.308 plugin validate .
 
   generators:
     name: Official generators (kicad-library-tools)
@@ -49,7 +47,7 @@ jobs:
           path: .ci-data
           key: klt-${{ hashFiles('shared/klt.py') }}
       - name: Set up kicad-library-tools (pinned commit, ~30 MB)
-        run: python skills/kicad-symbol-create/scripts/klt.py setup --yes
+        run: python shared/klt.py setup --yes
       - name: Generator tests
         working-directory: tests
         run: python -m unittest -v test_generators test_sym

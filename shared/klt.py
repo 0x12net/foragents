@@ -7,59 +7,38 @@ next to it. Also finds kicad-cli, the installed official libraries and the libra
 listed in KiCad's global (and project) library tables.
 
   klt.py status                 # what is installed, where
-  klt.py setup --yes            # clone (~30 MB) + venv: only with the user's permission
+  klt.py setup --yes            # clone + venv (~40 MB)
   klt.py setup --3d --yes       # + CadQuery for 3D models (~1.7 GB on disk): only with permission
 
-Source: shared/klt.py at the repository root. The copies in skills/*/scripts/ are written by
-tools/sync_shared.py: edit the source, then run it.
+Network: gitlab.com, PyPI; only in `setup`. Exit codes: 0 done, 2 failed (the step is named) or not set up.
 """
 import argparse
 import json
 import os
 import re
-import shlex
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 
-def _data_dir():
-    """--data=<dir> anywhere in argv (SKILL.md passes ${CLAUDE_PLUGIN_DATA}: Bash commands never get it as a
-    variable), else $CLAUDE_PLUGIN_DATA, else the plugin's standard data dir, the same path Claude Code
-    gives the plugin (scripts run by hand, tests, a skill outside the plugin). Taken out of argv and put
-    into the environment, so scripts imported later (klt) and child processes use the same dir."""
-    for i, arg in enumerate(sys.argv[1:], 1):
-        if arg.startswith("--data="):
-            del sys.argv[i]
-            if arg[7:]:  # empty: the skill runs outside a plugin, ${CLAUDE_PLUGIN_DATA} expanded to ""
-                os.environ["CLAUDE_PLUGIN_DATA"] = arg[7:]
-            break
-    if os.environ.get("CLAUDE_PLUGIN_DATA"):
-        return Path(os.environ["CLAUDE_PLUGIN_DATA"])
-    config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
-    return config / "plugins" / "data" / "foragents-0x12net"  # <plugin>-<marketplace>: plugin.json, marketplace.json
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from kicad_cli import FLATPAK_ID, check_flatpak_paths, find_cli  # noqa: E402
+from script_runtime import DATA, die, run  # noqa: E402
 
-
-DATA = _data_dir()
 KLT_URL = "https://gitlab.com/kicad/libraries/kicad-library-tools.git"
 KLT_COMMIT = "5d921087f483d1523fe1995bcd16a40d4e426a62"  # verified 2026-12-13 with KiCad 10.0.8
+CADQUERY = "cadquery==2.8.0"  # verified with the generators above
 KLT = DATA / "kicad-library-tools"
 VENV = DATA / "kicad-library-tools-venv"
 OUT = DATA / "kicad-lib"  # generated footprints, symbols, renders
-FLATPAK_ID = "org.kicad.KiCad"
 KV = "10"  # KiCad major version: ${KICAD10_*} variables, config/kicad/10.0
-
-
-def die(msg, code=2):
-    print(f"ERROR: {msg}", file=sys.stderr)
-    sys.exit(code)
 
 
 # ---------- kicad-library-tools ----------
 
 def klt_commit():
-    if not (KLT / ".git").exists():
+    if not (KLT / ".git").exists() or not shutil.which("git"):
         return None
     r = subprocess.run(["git", "-C", str(KLT), "rev-parse", "HEAD"], capture_output=True, text=True)
     return r.stdout.strip() or None
@@ -89,7 +68,7 @@ def require_klt(venv=False, cad=False):
     """Exit with a hint unless the tools (with venv: the generator venv; with cad: CadQuery) are set up."""
     if not klt_commit():
         die(f"kicad-library-tools not found in {KLT}. Run `klt.py setup --yes` "
-            "after the user allows the download (~30 MB).")
+            "(~40 MB).")
     if venv or cad:
         ok, cq = venv_state()
         if not ok:
@@ -105,10 +84,22 @@ def require_klt(venv=False, cad=False):
 
 def setup(yes, cad=False):
     if not yes:
-        die("downloads kicad-library-tools (~30 MB) into " + str(KLT) +
+        die("downloads kicad-library-tools (~40 MB with its dependencies) into " + str(KLT) +
             " and installs its Python dependencies into a venv" +
             (", plus CadQuery for 3D models (~1.7 GB on disk)" if cad else "") +
-            ". Run with --yes after the user allows it.")
+            ". Run with --yes" + (" after the user allows it." if cad else "."))
+    if not shutil.which("git"):
+        die("setup needs git: the user installs it")
+    try:
+        install(cad)
+    except (subprocess.CalledProcessError, OSError) as e:
+        cmd = " ".join(map(str, e.cmd)) if isinstance(e, subprocess.CalledProcessError) else str(e)
+        die(f"setup failed at: {cmd} (its message is above). Network (gitlab.com, PyPI) and free disk space? "
+            "Then run the same command again: it continues.")
+    print(f"kicad-library-tools {KLT_COMMIT[:10]} in {KLT}\nvenv {VENV}")
+
+
+def install(cad):
     DATA.mkdir(parents=True, exist_ok=True)
     if klt_commit() != KLT_COMMIT:
         if not (KLT / ".git").exists():
@@ -129,39 +120,16 @@ def setup(yes, cad=False):
         subprocess.run([py, "-m", "pip", "install", "-q", "-e", str(KLT)], check=True)
     if cad:
         pip = ["uv", "pip", "install", "-q", "--python", py] if shutil.which("uv") else [py, "-m", "pip", "install", "-q"]
-        subprocess.run(pip + ["cadquery"], check=True)
-    print(f"kicad-library-tools {KLT_COMMIT[:10]} in {KLT}\nvenv {VENV}")
+        subprocess.run(pip + [CADQUERY], check=True)
 
 
 # ---------- kicad-cli ----------
-
-def find_cli():
-    """Return (argv prefix, is_flatpak)."""
-    env = os.environ.get("KICAD_CLI")
-    if env:
-        argv = shlex.split(env)
-        return argv, argv[0] == "flatpak"
-    exe = shutil.which("kicad-cli")
-    if exe:
-        return [exe], False
-    for p in ["/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli",
-              *sorted(Path("C:/Program Files/KiCad").glob("*/bin/kicad-cli.exe"), reverse=True)]:
-        if Path(p).is_file():
-            return [str(p)], False
-    if shutil.which("flatpak") and subprocess.run(["flatpak", "info", FLATPAK_ID],
-                                                  capture_output=True).returncode == 0:
-        return ["flatpak", "run", "--command=kicad-cli", FLATPAK_ID], True
-    die("kicad-cli not found. Install KiCad or set KICAD_CLI to the command.")
-
 
 def run_cli(args):
     """Run kicad-cli quietly; return (code, stdout+stderr)."""
     argv, flatpak = find_cli()
     if flatpak:  # the sandbox sees only $HOME
-        home = Path.home().resolve()
-        for a in args:
-            if os.sep in a and "=" not in a and home not in Path(a).resolve().parents:
-                die(f"flatpak kicad-cli cannot access {a}: keep files under {home}")
+        check_flatpak_paths([a for a in args if os.sep in a and "=" not in a])
     r = subprocess.run(argv + args, capture_output=True, text=True, env=dict(os.environ, LC_ALL="C.UTF-8"))
     return r.returncode, r.stdout + r.stderr
 
@@ -244,7 +212,7 @@ LIB_RE = re.compile(r'\(lib\s+\(name\s+"?([^")]+)"?\)\s*\(type\s+"?([^")]+)"?\)\
 
 
 def libraries(kind, project=None):
-    """[(nickname, path)] of 'footprints' (.pretty dirs) or 'symbols' (.kicad_sym files):
+    """[(nickname, path)] of 'footprints' (.pretty dirs) or 'symbols' (.kicad_sym files, .kicad_symdir dirs):
     the official library, then the global table, then the project table (later wins)."""
     ext = ".pretty" if kind == "footprints" else ".kicad_sym"
     table = "fp-lib-table" if kind == "footprints" else "sym-lib-table"
@@ -287,7 +255,10 @@ def main():
     ok, cq = venv_state()
     print(f"generator venv: {VENV if ok else ('not installed' if not venv_python() else 'BROKEN (other clone): setup --yes')}")
     print(f"3D models (CadQuery): {cq or 'not installed (setup --3d --yes, ~1.7 GB)'}")
-    print(f"kicad-cli: {' '.join(find_cli()[0])}")
+    try:
+        print(f"kicad-cli: {' '.join(find_cli()[0])}")
+    except SystemExit:  # said on stderr; the rest of the report still helps
+        print("kicad-cli: not found")
     print(f"data dir: {DATA}  (--data=, else CLAUDE_PLUGIN_DATA, else the plugin's standard data dir)")
     print(f"output dir: {OUT}")
     for kind in ("footprints", "symbols"):
@@ -301,4 +272,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    run(main)
