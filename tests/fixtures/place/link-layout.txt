@@ -1,0 +1,23 @@
+include link-needs.txt
+outline 36 20 radius 2
+
+# 1. Connectors on their sides
+place J1 edge left at 10 rot 0
+place J2 edge right at 10
+
+# 2. Protection and bus, from the connector inwards
+place D1 pads 1:J1.1 2:J1.2 side right
+place R3 pads 1:D1.1 2:D1.2 side right
+place U1 at 18.5 9 rot 180
+place C3 pads 1:U1.8 side bottom   # after R2 there was no room within 1 mm
+place R1 pads 1:U1.6 side left
+place R2 pads 1:U1.7 side left
+
+# 3. Converter with its parts
+cell buck
+  place U2 at 0 0
+  place C2 pads 1:U2.3 2:U2.1 side left
+  place C1 pads 1:U2.6 2:U2.2 side top
+  place L1 pads 1:U2.2
+end
+put buck at 28 9

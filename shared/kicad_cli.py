@@ -1,5 +1,5 @@
-"""Finds kicad-cli (PATH, $KICAD_CLI, standard folders, flatpak) and checks the paths a flatpak can see.
-For the scripts that call it. Stdlib only.
+"""Finds kicad-cli (PATH, $KICAD_CLI, standard folders, flatpak) and a Python with pcbnew, checks the paths a flatpak can
+see. For the scripts that call them. Stdlib only.
 """
 import os
 import shlex
@@ -31,6 +31,24 @@ def find_cli():
                                                   capture_output=True).returncode == 0:
         return ["flatpak", "run", "--command=kicad-cli", FLATPAK_ID], True
     die("kicad-cli not found. Install KiCad or set KICAD_CLI to the command.")
+
+
+def find_python():
+    """(argv prefix of a Python that has KiCad's pcbnew, is_flatpak). A kicad-cli in PATH may be a wrapper around the
+    flatpak, so each native Python is asked."""
+    if env := os.environ.get("KICAD_PYTHON"):
+        argv = shlex.split(env)
+        return argv, argv[:1] == ["flatpak"]
+    found = ["/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/Current/bin/python3",
+             *map(str, sorted(Path("C:/Program Files/KiCad").glob("*/bin/python.exe"), reverse=True)),
+             "/usr/bin/python3"]
+    test = "import importlib.util, sys; sys.exit(not importlib.util.find_spec('pcbnew'))"
+    for p in found:
+        if Path(p).is_file() and subprocess.run([p, "-c", test], capture_output=True).returncode == 0:
+            return [p], False
+    if shutil.which("flatpak") and subprocess.run(["flatpak", "info", FLATPAK_ID], capture_output=True).returncode == 0:
+        return ["flatpak", "run", "--command=python3", FLATPAK_ID], True
+    die("no Python with KiCad's pcbnew found. Install KiCad or set KICAD_PYTHON to its Python.")
 
 
 def check_flatpak_paths(paths):

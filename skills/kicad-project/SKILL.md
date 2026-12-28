@@ -77,6 +77,7 @@ Exit codes of `github.py`: 0 done, 1 nothing found, 2 no token, network, request
    | Stackup, fab design rules, net classes, impedance | kicad-fab |
    | ERC/DRC, render, BOM, gerbers, local release build | kicad-cli |
    | Circuit on a sheet: parts, wires, labels; schematic review | kicad-schematic |
+   | Placement of parts on the board: new, changed, judged | kicad-pcb-place |
    | New, changed or checked symbol | kicad-symbol |
    | New, changed or checked footprint, 3D model | kicad-footprint |
    | BOM check, part numbers in the schematic, part choice, stock, price, alternatives | kicad-bom |
