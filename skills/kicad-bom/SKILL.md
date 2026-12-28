@@ -58,7 +58,7 @@ Local answers take under a second and send no requests, but stock and price are 
 PATH: `.kicad_pro`, `.kicad_sch` or the project folder. Works on any project: common field names (`MPN`, `Manufacturer Part Number`, `LCSC Part #`…) are recognised and printed; another name: `--field mpn="<name>"`.
 
 ```sh
-# Lines with findings: missing or contradicting numbers, too little stock, not Active; totals per supplier. --all, --csv <file>
+# Lines with findings: missing or contradicting numbers, footprint for another case, too little stock, not Active; totals per supplier. --all, --csv <file>
 bom.py check hardware --qty 10 [--source local | jlcpcb,digikey] [--fresh]
 # Empty mpn from the supplier number, empty supplier number from the mpn (exact match only)
 bom.py fill hardware [--source local | jlcpcb,digikey] [--write]
@@ -72,6 +72,7 @@ Exit codes: 0 no findings, 1 findings or nothing to fill, 2 error (no network, n
 > - Test pads, mounting holes, fiducials, net ties and solder jumpers without a number are left out and listed; with a number they are checked.
 > - `set` warns when `lcsc` and `mpn` name different parts (`WARN: … two different parts`), also before `--write`: settle it with the user first.
 > - About a second per line on the first run: over ~80 lines (proposal) run it in the background.
+> - `footprint is SOT-23-6, the part comes in SOT-666-6`: one of the two is wrong, ask which. Compared are chip sizes, SOT, SOD and TO at JLCPCB; no finding says nothing about QFN, SOP or modules.
 > - The same part on several lines: stock and price break are checked for the sum.
 > - `NOTE: … repeated sheet`: the change reaches the other references too; tell the user.
 > - Prices are for the batch quantity without attrition and shipping.

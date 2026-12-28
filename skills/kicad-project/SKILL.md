@@ -1,6 +1,6 @@
 ---
 name: kicad-project
-description: Creates KiCad projects and gives the team rules for changing and reviewing a design. Use for a new board or device ("new KiCad project", "create a hardware repo", "set up a project for a 4-layer board"), to port a design from another EDA ("port this EasyEDA project to KiCad", "convert the Altium board"), and for work on the schematic or board in a repository with a .kicad_pro ("change the schematic", "move this part", "add a connector", "prepare the board for order", "review my schematic or PCB"), to see how other projects wire a part ("find a schematic with TPS54331 on GitHub", "how do others connect this chip", "reference circuit for a USB-C sink"), before editing KiCad files or giving design advice; points to the skill for each specific task.
+description: Creates KiCad projects and gives the team rules for changing and reviewing a design. Use for a new board or device ("new KiCad project", "create a hardware repo", "set up a project for a 4-layer board"), to port a design from another EDA ("port this EasyEDA project to KiCad", "convert the Altium board"), and for work on the schematic or board in a repository with a .kicad_pro ("change the board", "move this part", "prepare the board for order", "review my PCB"), to see how other projects wire a part ("find a schematic with TPS54331 on GitHub", "how do others connect this chip", "reference circuit for a USB-C sink"), before editing KiCad files or giving design advice; points to the skill for each specific task.
 allowed-tools: Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/*) Bash(python3 ${CLAUDE_PLUGIN_ROOT}/shared/*) Bash(python3 ${CLAUDE_PLUGIN_ROOT}/skills/kicad-fab/scripts/*)
 ---
 
@@ -76,6 +76,7 @@ Exit codes of `github.py`: 0 done, 1 nothing found, 2 no token, network, request
    | File layout, git, version, README, changelog | kicad-repository |
    | Stackup, fab design rules, net classes, impedance | kicad-fab |
    | ERC/DRC, render, BOM, gerbers, local release build | kicad-cli |
+   | Circuit on a sheet: parts, wires, labels; schematic review | kicad-schematic |
    | New, changed or checked symbol | kicad-symbol |
    | New, changed or checked footprint, 3D model | kicad-footprint |
    | BOM check, part numbers in the schematic, part choice, stock, price, alternatives | kicad-bom |

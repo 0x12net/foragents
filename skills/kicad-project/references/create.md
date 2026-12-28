@@ -24,7 +24,7 @@ For SKILL.md Workflow, section **New project**: a new hardware repository, or on
 
 ## Steps
 
-1. **Ask**. Recommended 1.6 mm stackups, 1 oz outer: `JLC0216A` (2 layers), `JLC04161H-7628` (4), `JLC06161H-3313` (6). `JLC0216` is now the 2 oz one. `JLC04161H-3313` and `JLC06161H-3313` have the same outer dielectric: outer widths stay when the layer count changes. Interfaces: "Which of these will the board have: USB, Ethernet, PCIe, HDMI, MIPI CSI, CAN, RF 50 ohm, others, none?"; recommend those the request implies. Targets, their sources and length rules: `interfaces.md` of kicad-fab; the datasheet of the chosen device goes first. Others (DDR, LVDS…): kicad-fab after **Create**, results also into `docs/impedance.md`. License, only on request, CERN-OHL-2.0: S strong copyleft (recommended), W weak (only the design itself), P permissive.
+1. **Ask**. Recommended 1.6 mm stackups, 1 oz outer: `JLC0216A` (2 layers), `JLC04161H-7628` (4), `JLC06161H-3313` (6). `JLC0216` is now the 2 oz one. `JLC04161H-3313` and `JLC06161H-3313` have the same outer dielectric: outer widths stay when the layer count changes. Interfaces: "Which of these will the board have: USB, Ethernet, PCIe, HDMI, MIPI CSI/DSI, CAN, RS-485/422, RF 50 ohm, others, none?"; recommend those the request implies. Targets, their sources and length rules: `interfaces.md` of kicad-fab; the datasheet of the chosen device goes first. Others (parallel RGB display, SDMMC, DDR, LVDS…): kicad-fab after **Create**, results also into `docs/impedance.md`. License, only on request, CERN-OHL-2.0: S strong copyleft (recommended), W weak (only the design itself), P permissive.
 2. **Plan**: `create.py` without `--write`; settle warnings with the user if they concern an interface of this board. More options: `--license`, `--code`, `--title`, `--date`, `--track`, `--clearance`, `--via`, `--drill`, `--color`, `--finish`, `--via-covering`, `--assembly Both`, `--hs-code`.
 3. **Create**: the same command with `--write`. No clone: then `git -C <dir> init -b main`.
 4. **AGENTS.md**: the script fills in the board, structure, checks and rules. Add to `## Project` what the user told about this board and an agent cannot see in the files: purpose, supply, main parts, mechanical limits. Nothing invented, no empty headings.
@@ -32,7 +32,7 @@ For SKILL.md Workflow, section **New project**: a new hardware repository, or on
 6. **README**: fill `## Features:` with what the user told; the other sections stay empty, name them in the report with what belongs there.
 7. **Check** (rule **Check clean**).
 
-The board outline is a sample for the designer. The silkscreen has the two mandatory texts, project code and `vV.V.V-VVV`: they are moved, never deleted. No fiducials: the designer adds them if the board needs its own.
+The board outline is a sample for the designer. The silkscreen has the two mandatory texts, project code and `vV.V.V-VVV`: they are moved, never deleted. The project code is in capitals; both are left-aligned with their anchors at the same X, so that they stay aligned when CI puts in a version of another length; they are not grouped, so that each can be moved alone. No fiducials: the designer adds them if the board needs its own.
 
 ## Report
 

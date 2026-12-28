@@ -28,7 +28,7 @@ Units: inches, grid 50 mil, set once per project.
 - A net split by a series resistor: the second part has the same name with a `_` prefix.
 - Different signals do not share a name prefix (it breaks net-class patterns).
 - Galvanic isolation: a double graphic line; the domain written as text (`gnd`/`gnda`).
-- A wire leaves a pin straight for 2 grid steps before turning; no wire meets a pin from the side.
+- A wire leaves a pin straight for at least 1 grid step (1.27 mm) before a bend or a junction; no wire meets a pin from the side.
 - Parts on common axes, at equal spacing, also across stages.
 
 ## PCB
@@ -60,7 +60,7 @@ Units: millimetres.
 ### Zones
 
 - Corner rounding from zone settings, not drawn.
-- Zone clearance = minimum width, not above the net-class track clearance; thermal relief gap from the coarser net class.
+- Zone clearance = minimum width, not above the net-class track clearance; on inner layers at least 0.2 mm (JLCPCB recommendation), also where tracks are closer to each other; thermal relief gap from the coarser net class.
 - Outline offset from the board edge; simple shapes; no islands; never connected through a track.
 - Power zones solid. A thermal relief that starves a connection: a local zone with a smaller or no relief.
 

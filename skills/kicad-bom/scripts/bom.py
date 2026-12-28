@@ -180,7 +180,8 @@ def jlc_record(r):
     if not r:
         return None
     breaks = [(int(q), float(p)) for q, p in re.findall(r"(\d+)\+: \$([\d.eE-]+)", r["prices"] or "")]
-    return dict(sku=r["lcsc"], mpn=r["mpn"] or "", stock=r["jlc_stock"] or 0, breaks=breaks, kind=r["type"], status="")
+    return dict(sku=r["lcsc"], mpn=r["mpn"] or "", stock=r["jlc_stock"] or 0, breaks=breaks, kind=r["type"], status="",
+                package=r.get("package") or "")
 
 
 def pick_digikey(product, sku=""):
@@ -246,6 +247,37 @@ def demand(needs, records):
     return out
 
 
+CHIP = re.compile(r"(?<![\d.])(01005|0201|0402|0603|0805|1008|1206|1210|1806|1808|1812|2010|2220|2512|2920)(?!\d)")
+OUTLINE = re.compile(r"(?<![A-Z])T?(SOT|SOD|TO|SC)-?(\d+)(?:-(\d))?")
+SAME = {"SC-70": "SOT-323", "SOT-25": "SOT-23-5", "SOT-26": "SOT-23-6", "SOT-23-3": "SOT-23", "SC-59": "SOT-23"}
+
+
+def outline(name):
+    """The case in a footprint or package name that can be compared for sure: a chip size (0402) or SOT-23-6; else ''.
+    `_` ends a part of a footprint name; the metric twin of a chip size (`0402_1005Metric`) is dropped."""
+    name = re.sub(r"_\d{4,5}Metric.*", "", name.split(":")[-1].upper().replace("METRIC", "Metric"))
+    m = OUTLINE.search(name)
+    if m:
+        case = f"{m[1]}-{m[2]}" + (f"-{m[3]}" if m[3] else "")
+        return SAME.get(case, case)
+    m = CHIP.search(name)
+    return m[1] if m else ""
+
+
+def wrong_case(footprint, package):
+    """The two cases if footprint and part surely differ. Only names of one kind are compared: makers and KiCad
+    call the others (QFN, SOP, modules) too differently."""
+    a, b = outline(footprint), outline(package)
+    if not a or not b or a == b or a.isdigit() != b.isdigit():
+        return None
+    if not a.isdigit() and a.split("-")[0] != b.split("-")[0]:
+        return None
+    long, short = sorted((a, b), key=len, reverse=True)
+    if long.startswith(short + "-") and short != "SOT-23":  # SOT-666 and SOT-666-6: the pins only spelled out
+        return None
+    return a, b
+
+
 def findings(line, answers, need, totals=None):
     """Messages for one line. answers: {source: record or None}; totals: {source: pieces of that part on all lines}."""
     out = []
@@ -263,6 +295,8 @@ def findings(line, answers, need, totals=None):
         total = (totals or {}).get(s, need)
         if r["stock"] < total:
             out.append(f"{s}: stock {r['stock']} of {total}" + (f" ({need} on this line)" if total != need else ""))
+        if case := wrong_case(line.get("footprint", ""), r.get("package", "")):
+            out.append(f"{s}: footprint is {case[0]}, the part comes in {case[1]} ({r['package']})")
         if r["status"] and r["status"] != "Active":
             out.append(f"{s}: {r['status']}")
     return out

@@ -370,6 +370,12 @@ def cmd_netdiff(a):
     only_a, only_b, renamed = compare_nets(*nets, a.rename)
     same = not only_a and not only_b
     print(f"nets: {len(nets[0])} vs {len(nets[1])}: {'connectivity identical' if same else 'connectivity DIFFERS'}")
+    both = {n for n, _ in only_a} & {n for n, _ in only_b}
+    was, now = dict(only_a), dict(only_b)
+    for name in sorted(both):  # a net that kept its name: only its pins that changed
+        gone, new = sorted(set(was[name]) - set(now[name])), sorted(set(now[name]) - set(was[name]))
+        print(f" ~ {name}:" + (f" - {' '.join(gone)}" if gone else "") + (f" + {' '.join(new)}" if new else ""))
+    only_a, only_b = ([(n, p) for n, p in rows if n not in both] for rows in (only_a, only_b))
     for sign, rows in (("-", only_a), ("+", only_b)):
         for name, pins in rows[:a.limit]:
             print(f" {sign} {name}: {' '.join(pins[:12])}{' ...' if len(pins) > 12 else ''}")

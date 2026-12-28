@@ -72,6 +72,21 @@ class Compare(unittest.TestCase):
         self.assertEqual(f(status="Obsolete"), ["jlcpcb: Obsolete"])
         self.assertEqual(bom.findings(self.LINE, {"jlcpcb": None}, 1), ["jlcpcb: not found"])
 
+    def test_footprint_for_another_case(self):
+        def case(footprint, package):
+            return bool(bom.wrong_case(footprint, package))
+        for fp, package in (("Package_TO_SOT_SMD:SOT-23-6", "SOT-666-6"), ("Capacitor_SMD:C_0402_1005Metric", "0603"),
+                            ("Package_TO_SOT_SMD:SOT-23", "SOT-23-5"), ("Diode_SMD:D_SOD-523", "SOD-323")):
+            self.assertTrue(case(fp, package), (fp, package))
+        for fp, package in (("Package_TO_SOT_SMD:SOT-666", "SOT-666-6"), ("Package_TO_SOT_SMD:SOT-23-6", "SOT-23-6L"),
+                            ("Package_TO_SOT_SMD:SOT-23", "SOT-23-3L"), ("Package_TO_SOT_SMD:SOT-323_SC-70", "SOT-323"),
+                            ("Package_TO_SOT_SMD:TSOT-23-6", "SOT-23-6"), ("Diode_SMD:D_SOD-123F", "SOD-123FL"),
+                            ("Fuse:Fuse_1812_4532Metric", "1812"), ("Package_SO:SOIC-8_3.9x4.9mm_P1.27mm", "SOP-8"),
+                            ("Package_DFN_QFN:QFN-24-1EP_4x4mm_P0.5mm", "QFN-24-EP(4x4)"), ("", "0402")):
+            self.assertFalse(case(fp, package), (fp, package))
+        r = bom.findings(self.LINE | {"footprint": "L:SOT-23-6"}, {"jlcpcb": self.REC | {"package": "SOT-666-6"}}, 1)
+        self.assertEqual(r, ["jlcpcb: footprint is SOT-23-6, the part comes in SOT-666-6 (SOT-666-6)"])
+
     def test_price(self):
         breaks = [(100, .05), (10, .1), (1000, .01)]
         self.assertEqual([bom.price_at(breaks, q) for q in (1, 10, 999, 5000)], [.1, .1, .05, .01])

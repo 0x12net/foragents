@@ -375,6 +375,19 @@ def compare_fp(kpads, epads, tol=TOL):
     return deg, t, res, npairs, diffs
 
 
+POLES = {"K": "1", "C": "1", "CATHODE": "1", "-": "1", "A": "2", "ANODE": "2", "+": "2"}
+
+
+def by_polarity(pads, pins):
+    """Pads of a diode or LED renumbered as KiCad does it (cathode 1, anode 2), and whether that changed them. EasyEDA
+    often numbers the anode 1: matched by number, such a part comes out turned by 180 degrees."""
+    want = {number: POLES.get(name.strip().upper()) for _, number, name, _ in pins}
+    if sorted(want) != ["1", "2"] or sorted(v or "" for v in want.values()) != ["1", "2"] or want["1"] == "1" \
+            or {p["num"] for p in pads} != {"1", "2"}:
+        return pads, False
+    return [dict(p, num=want[p["num"]]) for p in pads], True
+
+
 def cmd_fp(a):
     code = part_code(a.code)
     rec = load(code, a.refresh)
@@ -384,11 +397,14 @@ def cmd_fp(a):
         return
     path, _ = resolve(a.compare, "footprints", ".kicad_mod")
     kp = kicad_pads(path)
-    deg, t, res, npairs, diffs = compare_fp(kp, fp["pads"], a.tol)
+    epads, swapped = by_polarity(fp["pads"], parse_sym(rec))
+    deg, t, res, npairs, diffs = compare_fp(kp, epads, a.tol)
     print(f"{path.name} vs {code} {fp['name']}: {len(kp)} pads vs {len(fp['pads'])}")
     print(f"EasyEDA footprint = this one turned {(-deg) % 360}° counter-clockwise (top view); "
           f"EasyEDA origin at ({g(t[0])}, {g(t[1])}) in this footprint (mm, y down)"
           + (f"; fit on {npairs} pads (median), mean residual {res:.3f} mm" if npairs else "; no common pad numbers: fit by extent"))
+    if swapped:
+        print("NOTE: EasyEDA numbers the anode 1; compared by polarity, with the cathode as pad 1 like KiCad")
     if deg or math.hypot(*t) > a.tol:
         print("NOTE: JLCPCB places by the EasyEDA footprint: rotation or origin differ, check the CPL")
     for d in diffs:
@@ -599,7 +615,7 @@ def cmd_model(a):
               f"rotate {' '.join(g(v) for v in rot)}")
         return
     path, _ = resolve(a.for_fp, "footprints", ".kicad_mod")
-    deg, t, res, npairs, diffs = compare_fp(kicad_pads(path), fp["pads"])
+    deg, t, res, npairs, diffs = compare_fp(kicad_pads(path), by_polarity(fp["pads"], parse_sym(rec))[0])
     if diffs:
         print(f"NOTE: {len(diffs)} pad difference(s) with the EasyEDA footprint (`fp --compare`): "
               "the model sits as on the EasyEDA pads")

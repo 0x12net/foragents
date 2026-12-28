@@ -35,7 +35,7 @@ def point_error(p):
 
 
 def create_and_show(folder, code):
-    result = run(folder, "--stackup", code, "--interfaces", "USB,ETH,PCIE,HDMI,CAN,RF", "--license", "S", "--title", 'A "B"', "--write", main=create.main)
+    result = run(folder, "--stackup", code, "--interfaces", "USB,ETH,PCIE,HDMI,DSI,CAN,RS485,RF", "--license", "S", "--title", 'A "B"', "--write", main=create.main)
     return result, run("show", Path(folder) / "hardware")[1]
 
 
@@ -249,18 +249,32 @@ class Create(unittest.TestCase):
         self.assertEqual(self.create(CODE, "--interfaces", "usb", "--write")[0], 0)
         classes = json.loads((self.dir / "hardware/main.kicad_pro").read_text())["net_settings"]["classes"]
         self.assertEqual([c["name"] for c in classes if c["diff_pair_width"]], ["USB"])
-        self.assertNotIn("CAN", (self.dir / "docs/impedance.md").read_text())
+        table = (self.dir / "docs/impedance.md").read_text()
+        self.assertNotIn("CAN", table)
+        self.assertRegex(table, r"differential coplanar microstrip \| F.Cu, B.Cu \| [\d.]+ \| 0.127 \| 0.127 \|")
+        self.assertRegex(table, r"differential coplanar stripline \| In1.Cu, In2.Cu \| [\d.]+ \| 0.127 \| 0.2 \|")
         for f in ("docs/impedance.md", "AGENTS.md"):
             self.assertIn("tuning profile", (self.dir / f).read_text())
         self.assertFalse((self.dir / "LICENSE").exists())
+
+    def test_every_pair_has_a_class(self):
+        nets = json.loads(create.asset("main.kicad_pro"))["net_settings"]
+        names = [c["name"] for c in nets["classes"]]
+        self.assertLessEqual(set(create.TARGETS) | {p["netclass"] for p in nets["netclass_patterns"]}, set(names))
+        colors = [c["schematic_color"] for c in nets["classes"]]
+        self.assertEqual(len(set(colors)), len(colors))
+
+    def test_inner_zone_has_the_gap_of_the_calculation(self):
+        zone = next(z for z in re.findall(r"\n\t\(zone\n.*?\n\t\)", create.asset("main.kicad_pcb"), re.S) if "@INNER_ZONE@" in z)
+        self.assertIn(f"(clearance {fs.INNER_POUR:g})", zone)
 
     def test_profile_for_each_layer(self):
         self.assertEqual(self.create(CODE, "--interfaces", "USB,CAN", "--write")[0], 0)
         pro = json.loads((self.dir / "hardware/main.kicad_pro").read_text())
         usb, can = (next(p for p in fs.profiles_of(pro) if p["profile_name"] == n) for n in ("USB", "CAN"))
         self.assertEqual({e["signal_layer"]: (e["width"], e["diff_pair_gap"]) for e in usb["layer_entries"]},
-                         dict.fromkeys(("F.Cu", "B.Cu"), (177000, 127000)) | dict.fromkeys(("In1.Cu", "In2.Cu"), (141000, 127000)))
-        self.assertEqual([e["signal_layer"] for e in can["layer_entries"]], ["F.Cu", "B.Cu"])  # inner: not reachable
+                         dict.fromkeys(("F.Cu", "B.Cu"), (177000, 127000)) | dict.fromkeys(("In1.Cu", "In2.Cu"), (154000, 127000)))  # pour 0.2 mm beside
+        self.assertEqual([e["signal_layer"] for e in can["layer_entries"]], ["F.Cu", "B.Cu", "In1.Cu", "In2.Cu"])
         self.assertEqual({c["name"]: c["tuning_profile"] for c in pro["net_settings"]["classes"] if c["tuning_profile"]},
                          {"USB": "USB", "CAN": "CAN"})
 

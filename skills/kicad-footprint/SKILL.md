@@ -119,7 +119,7 @@ Chip passives, SOD, SMA/SMB, TO-220, DIP and pin headers are in the official lib
 > - `box`: the YAML key is the name; `pins`/`at` use **y up**; no pad rotation, slots or keep-outs (finish those in the Footprint Editor).
 > - Spec errors appear as Python exceptions (`KeyError: 'body_size_x'`): compare with an official spec in `<data>/kicad-library-tools/data/package/<family>/`.
 > - `gen --3d` without the 3D keys makes the FP and prints `no 3D model made`: the generator skips the model silently otherwise.
-> - `easyeda.py fp --compare`: `numbered X in EasyEDA` is a numbering difference, not a fault (EasyEDA merges stacked pads: `A1B12`). A turn or an origin away from 0 matters for JLCPCB assembly: tell the user, the CPL needs that correction.
+> - `easyeda.py fp --compare`: `numbered X in EasyEDA` is a numbering difference, not a fault (EasyEDA merges stacked pads: `A1B12`). A turn or an origin away from 0 matters for JLCPCB assembly: tell the user, the CPL needs that correction. Diodes and LEDs are compared by polarity: EasyEDA often numbers the anode 1.
 > - `digikey.py docs`/`model`: `the site rejects scripts`: `digikey.py setup --yes`, once. `JavaScript check or login`, `HTTP 404` or a host that refuses: give the user the link, then use the file they give.
 > - `digikey.py part` may match a near MPN (`B2B-PH-K-S` → `B2B-PH-K-S(LF)(SN)`): it prints `NOTE: DigiKey matched`; check it is the orderable part.
 

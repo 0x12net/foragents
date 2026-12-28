@@ -62,6 +62,19 @@ class Footprint(unittest.TestCase):
         self.assertEqual(ee.step_box(text), (0, 0, 0, 1, 2, 3))
 
 
+class Polarity(unittest.TestCase):
+    PADS = [dict(num="1", x=-1), dict(num="2", x=1)]
+
+    def nums(self, *names):
+        pads, swapped = ee.by_polarity(self.PADS, [(0, str(i), n, "") for i, n in enumerate(names, 1)])
+        return [p["num"] for p in pads], swapped
+
+    def test_cathode_is_pad_1(self):
+        self.assertEqual(self.nums("A", "K"), (["2", "1"], True))
+        self.assertEqual(self.nums("K", "A"), (["1", "2"], False))
+        self.assertEqual(self.nums("1", "2"), (["1", "2"], False))  # a resistor
+
+
 class Symbol(unittest.TestCase):
     def test_parse(self):
         pins = {n: nm for _, n, nm, _ in ee.parse_sym(REC)}

@@ -52,7 +52,7 @@ kicad.py cli pcb export stats --format json -o <out>/stats.json hardware/main.ki
 ```
 
 - `check`: exit `0` no errors, `1` errors, parity not checked or `.kicad_dru` not loaded, `3` kicad-cli failed; report paths on `--- ` lines. `NOTE: open in KiCad now` (lock files): the GUI holds those files (kicad-project, rule **Close before editing**).
-- `netdiff`: exit `0` identical, `1` differs, `3` export failed.
+- `netdiff`: exit `0` identical, `1` differs, `3` export failed. `~`: a net that kept its name, with only the pins that left (`-`) or joined (`+`); `-` and `+`: whole nets that are gone or new.
 - Every command: `2` wrong input or no kicad-cli.
 
 > [!WARNING]

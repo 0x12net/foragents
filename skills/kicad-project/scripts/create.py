@@ -17,9 +17,10 @@ import fabsetup as fs  # noqa: E402
 
 ASSETS = Path(__file__).resolve().parents[1] / "assets"
 LICENSES = {"S": "CERN-OHL-S-2.0", "W": "CERN-OHL-W-2.0", "P": "CERN-OHL-P-2.0"}
-TARGETS = {"USB": 90, "ETH": 95, "PCIE": 85, "HDMI/CSI": 100, "CAN": 120}  # differential, ohm, by net class
+TARGETS = {"USB": 90, "ETH": 95, "PCIE": 85, "HDMI": 100, "MIPI": 100, "CAN": 120, "RS485": 120}  # differential, ohm, by net class
 SINGLE = "50 ohm single"  # no net class, only for docs/impedance.md
-INTERFACES = {"USB": "USB", "ETH": "ETH", "PCIE": "PCIE", "HDMI": "HDMI/CSI", "CSI": "HDMI/CSI", "CAN": "CAN", "RF": SINGLE}
+INTERFACES = {"USB": "USB", "ETH": "ETH", "PCIE": "PCIE", "HDMI": "HDMI", "CSI": "MIPI", "DSI": "MIPI", "CAN": "CAN",
+              "RS485": "RS485", "RF": SINGLE}
 LIMITS = (
     "A net class has one width and gap for all layers: those of the outer layers. The values of each layer are in the tuning "
     "profile of the class (Board Setup > Tuning Profiles).",
@@ -99,13 +100,18 @@ def kicad_files(name, text, stack, profiles, a):
 
 
 def impedance_md(s, rows, a, today):
-    out = [f"# Impedance, {s['code']}", "", f"Coplanar lines: ground copper beside the tracks at {a.clearance:g} mm. Reference: "
-           "the next copper layer, on inner layers both neighbours; they must be solid ground under and over the tracks. Outer "
-           "layers with solder mask.", "",
-           "| Net class | Target, ohm | Layers | Width, mm | Gap, mm | Calculated, ohm |", "|---|---|---|---|---|---|"]
+    out = [f"# Impedance, {s['code']}", "", "Coplanar: with ground copper on the same layer on both sides of the line, at the "
+           "gap in the column To pour. Reference: the next copper layer, on inner layers both neighbours; they must be solid "
+           "ground under and over the tracks. Outer layers with solder mask.", "",
+           "| Net class | Target, ohm | Line type | Layers | Width, mm | Pair gap, mm | To pour, mm | Calculated, ohm |",
+           "|---|---|---|---|---|---|---|---|"]
     for name, target, layers, w, g, z, ok in rows:
-        out.append(f"| {name} | {target} | {', '.join(layers)} | {w:g} | {g or '':{'g' if g else ''}} | "
-                   f"{z:.1f}{'' if ok else ' (not reached)'} |")
+        for outer in (True, False):
+            on = [n for n in layers if (n in ("F.Cu", "B.Cu")) == outer]
+            if on:
+                kind = f"{'differential' if g else 'single-ended'} coplanar {'microstrip' if outer else 'stripline'}"
+                out.append(f"| {name} | {target} | {kind} | {', '.join(on)} | {w:g} | {f'{g:g}' if g else '–'} | "
+                           f"{fs.pour_gap(a.clearance, outer):g} | {z:.1f}{'' if ok else ' (not reached)'} |")
     return "\n".join(out + ["", f"Calculated {today} by foragents kicad-project from JLCPCB's stackup data.", "", "**Warning**", "",
                             *(f"- {x}" for x in LIMITS), ""])
 
@@ -175,7 +181,7 @@ def plan(a):
         today = datetime.date.fromisoformat(a.date).isoformat() if a.date else datetime.date.today().isoformat()
     except ValueError:
         raise fs.Fail("--date: YYYY-MM-DD") from None
-    text = {"CODE": code, "TITLE": a.title or code, "DATE": today, "DESCRIPTION": a.description}
+    text = {"CODE": code, "BOARD_CODE": code.upper(), "TITLE": a.title or code, "DATE": today, "DESCRIPTION": a.description}
     rows, profiles, guess = impedances(stack, a.track, a.clearance, wanted)
     warn = [f"{n}: {t} ohm not reached on {', '.join(on)}, {z:.1f} ohm with width {w:g}" + (f" gap {g:g}" if g else "")
             + ("; not in the tuning profile" if n in profiles else "") for n, t, on, w, g, z, ok in rows if not ok]
@@ -235,7 +241,8 @@ def main():
         for n, t, on, w, g, z, _ in rows:
             print(f"  {n:14} {t} ohm on {', '.join(on)}: width {w:g}" + (f" gap {g:g}" if g else "") + f" -> {z:.1f}")
         if rows:
-            print("  NOTE for the user, coplanar lines with ground copper at the clearance:", *LIMITS, sep="\n    - ")
+            print("  NOTE for the user, coplanar lines with ground copper at the clearance, "
+                  f"inner layers at least {fs.INNER_POUR:g} mm:", *LIMITS, sep="\n    - ")
         for w in warn:
             print(f"  WARN {w}")
         print("files:", ", ".join(files))

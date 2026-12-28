@@ -195,7 +195,7 @@
 		(uuid "616d7049-d10c-4ffb-8686-537f67a2c506")
 	)
 	(gr_text "vV.V.V-VVV"
-		(at 46 36.624999 0)
+		(at 37.75 36.625 0)
 		(layer "F.SilkS")
 		(uuid "2b661437-7d18-4828-9fe4-5bc542f32afd")
 		(effects
@@ -205,10 +205,10 @@
 				(bold yes)
 				(italic yes)
 			)
-			(justify right)
+			(justify left)
 		)
 	)
-	(gr_text "@CODE@"
+	(gr_text "@BOARD_CODE@"
 		(at 37.75 35 0)
 		(layer "F.SilkS")
 		(uuid "4193ec86-0c5a-406a-9112-550daa1af96e")
@@ -336,10 +336,6 @@
 				(xy 28 28) (xy 56 28) (xy 56 56) (xy 28 56)
 			)
 		)
-	)
-	(group ""
-		(uuid "da6590c2-d48f-437a-8b1f-bec30962210e")
-		(members "2b661437-7d18-4828-9fe4-5bc542f32afd" "4193ec86-0c5a-406a-9112-550daa1af96e")
 	)
 	(embedded_fonts no)
 )

@@ -27,6 +27,7 @@ MIL = 0.0254
 OZ_MM = 0.035
 MASK_MM = 0.01
 DEFAULT_CLEARANCE = 0.127  # gap of a ground pour when no project gives one
+INNER_POUR = 0.2  # least gap of a ground pour to tracks on inner layers, mm (JLCPCB recommendation; zones of kicad-project)
 DEFAULT_TRACK = 0.127  # thinnest track when Board Setup has no minimum
 GAP_MAX = 0.4  # wider pairs are no longer coupled: then the pair keeps this gap and is reported
 LOSS_TANGENT = 0.02  # generic FR4: the fab's data has none
@@ -214,8 +215,16 @@ def pair(f, target, track, clearance):
     return width, gap, z, abs(z / target - 1) < 0.02
 
 
-def layer_solvers(stack, coplanar):
-    """[(layers, f(width, gap) -> ohm)] for layers of the same build, outer first; True when copper has no trace data."""
+def pour_gap(clearance, outer):
+    """Gap of a ground pour beside a track: the class clearance, on inner layers at least INNER_POUR."""
+    return clearance if outer else max(clearance, INNER_POUR)
+
+
+def layer_solvers(stack, clearance, coplanar=None):
+    """[(layers, f(width, gap) -> ohm)] for layers of the same build, outer first; True when copper has no trace data.
+
+    Ground copper beside: at `pour_gap`, or at `coplanar` on every layer.
+    """
     groups, guess = {}, False
     for name in [x["name"] for x in stack if x["kind"] == "cu"]:
         geo = geometry(stack, name)
@@ -225,8 +234,10 @@ def layer_solvers(stack, coplanar):
     for key, (geo, names) in groups.items():
         trace, far = trace_settings(geo["outer"], geo["copper"])
         guess |= far
+        near = coplanar or pour_gap(clearance, geo["outer"])
         # the ends of the search are the same for every target
-        f = functools.lru_cache(maxsize=None)(lambda w, g=None, geo=geo, trace=trace: impedance(geo, trace, w, g, coplanar))
+        f = functools.lru_cache(maxsize=None)(
+            lambda w, g=None, geo=geo, trace=trace, near=near: impedance(geo, trace, w, g, near))
         out.append((names, f, key[0]))
     return [x[:2] for x in sorted(out, key=lambda x: x[2])], guess
 
@@ -481,14 +492,15 @@ def class_clearance(d, c):
 
 def show_profiles(d, stack, coplanar):
     level = d["board"]["design_settings"].get("rule_severities", {}).get("tuning_profile_track_geometries", "ignore")
-    print(f"tuning profiles (DRC: {level}), with ground copper beside at the class clearance:")
+    print(f"tuning profiles (DRC: {level}), with ground copper beside at "
+          + (f"{coplanar:g} mm:" if coplanar else f"the class clearance, inner layers at least {INNER_POUR:g} mm:"))
     for c in d["net_settings"]["classes"]:
         p = next((x for x in profiles_of(d) if x["profile_name"] == c.get("tuning_profile")), None)
         if p is None:
             if c.get("tuning_profile"):
                 print(f"  {c['name']}: profile '{c['tuning_profile']}' does not exist")
             continue
-        solvers, _ = layer_solvers(stack, coplanar or class_clearance(d, c))
+        solvers, _ = layer_solvers(stack, class_clearance(d, c), coplanar)
         for e in p["layer_entries"]:
             f = next((f for names, f in solvers if e["signal_layer"] in names), None)
             w, g = e["width"] / 1e6, e["diff_pair_gap"] / 1e6
@@ -512,7 +524,7 @@ def cmd_set_profile(a):
         raise Fail(f"no net class '{a.name}': `set-class` first")
     near = class_clearance(d, c)
     track = d.get("board", {}).get("design_settings", {}).get("rules", {}).get("min_track_width") or DEFAULT_TRACK
-    solvers, guess = layer_solvers(stack, a.coplanar or near)
+    solvers, guess = layer_solvers(stack, near, a.coplanar)
     entries = layer_values(stack, solvers, a.target, track, None if a.single else near)
     if a.layers:
         want = a.layers.split(",")
@@ -933,7 +945,8 @@ def main():
     p.add_argument("--target", type=above_zero, required=True, help="ohm")
     p.add_argument("--single", action="store_true", help="single tracks, not pairs")
     p.add_argument("--layers", help="only these, e.g. F.Cu,B.Cu (default: every copper layer)")
-    p.add_argument("--coplanar", type=above_zero, help="gap to ground copper beside the tracks (default: class clearance)")
+    p.add_argument("--coplanar", type=above_zero, help="gap to ground copper beside the tracks, all layers (default: class clearance, "
+                   f"inner layers at least {INNER_POUR:g})")
     p.add_argument("--write", action="store_true")
     p = add("set-rule", cmd_set_rule, "change the limits of one constraint in one rule of the .kicad_dru")
     p.add_argument("project")

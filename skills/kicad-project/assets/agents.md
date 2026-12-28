@@ -39,6 +39,7 @@ kicad-cli pcb drc --severity-error --exit-code-violations --schematic-parity har
 - Every fitted part has the field `mpn`; `lcsc` where JLCPCB assembles it. A part that is not fitted gets the `DNP` attribute, no other mark.
 - Limits of the fab: track and clearance in Board Setup → Constraints, the rest in `main.kicad_dru`. Preferred values: net classes. No general width or clearance rule in `main.kicad_dru`: it would replace the class clearance and the tuning profiles. The rules hold recommended values; going down to an absolute limit (comments in the file) is the owner's decision.
 - Net classes are assigned by net name (`/*USB*` → `USB`): name the nets accordingly.
+- Zones on inner layers: clearance at least 0.2 mm, the fab's recommendation; the inner impedances are calculated with it. DRC does not check it: look at the zone properties.
 - Width and gap of an impedance pair follow the tuning profile of its class, layer by layer, and hold only for this stackup with solid ground planes. Stackup, clearance or class changed: calculate again.
 - A DRC error is fixed in the design, not by relaxing `main.kicad_dru`, Board Setup or adding an exclusion.
 - Keep the text `vV.V.V-VVV` on sheets and silkscreen: CI replaces it with the version.

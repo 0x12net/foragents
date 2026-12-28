@@ -15,7 +15,7 @@ DEPTH = 2  # cwd and two levels below: repo/hardware*/main.kicad_pro
 UP = 3     # parents checked when the session starts inside a project
 
 CONTEXT = """This is a KiCad hardware repository (projects: {projects}).
-Load the skill foragents:kicad-project before changing KiCad files, answering design questions or reviewing; the project's own AGENTS.md/CLAUDE.md overrides it. File layout, git, versions, README: foragents:kicad-repository. Stackup, fab design rules, net classes, impedance: foragents:kicad-fab. Key rules:
+Load the skill foragents:kicad-project before changing KiCad files, answering design questions or reviewing; the project's own AGENTS.md/CLAUDE.md overrides it. File layout, git, versions, README: foragents:kicad-repository. Drawing in or reviewing a schematic: foragents:kicad-schematic. Stackup, fab design rules, net classes, impedance: foragents:kicad-fab. Key rules:
 - Change .kicad_sch/.kicad_pcb/.kicad_pro/.kicad_dru only when the user asked; otherwise say what to change in the KiCad GUI.
 - Before editing a KiCad file as text, look for ~<file>.lck next to it: if it is there, ask the user to save and close the file in KiCad; afterwards run the kicad-cli check.
 - No `upgrade` commands, no design-rule changes to silence DRC.
